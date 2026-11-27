@@ -67,12 +67,16 @@ export const App: React.FC = () => {
     void setWindowTitle(`${prefix}${activeTab.title} — Wisp`);
   }, [activeTab?.title, activeTab?.isDirty, activeTab]);
 
-  // Handle Outline heading jump requests
+  // Handle Outline heading jump requests (run exactly once per request nonce)
+  const lastJumpNonceRef = useRef<number>(0);
   useEffect(() => {
-    if (!jumpToLineRequest || !activeTab || jumpToLineRequest.tabId !== activeTab.id) return;
+    if (!jumpToLineRequest) return;
+    if (jumpToLineRequest.nonce === lastJumpNonceRef.current) return;
+    if (jumpToLineRequest.tabId !== activeTabId) return;
+    lastJumpNonceRef.current = jumpToLineRequest.nonce;
     editorRef.current?.jumpToLine(jumpToLineRequest.line);
     previewRef.current?.scrollToLine(jumpToLineRequest.line);
-  }, [jumpToLineRequest, activeTab]);
+  }, [jumpToLineRequest, activeTabId]);
 
   // Wire up Tauri v2 OS events (Finder open, drag-drop, file watch, menu bar, window close)
   useEffect(() => {

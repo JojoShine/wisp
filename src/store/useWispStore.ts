@@ -417,6 +417,10 @@ export const useWispStore = create<WispState>((set, get) => ({
   },
 
   updateTabCursor: (id, line, col) => {
+    const existing = get().tabs.find((t) => t.id === id);
+    if (!existing || (existing.cursor.line === line && existing.cursor.col === col)) {
+      return;
+    }
     set((state) => ({
       tabs: state.tabs.map((t) =>
         t.id === id ? { ...t, cursor: { ...t.cursor, line, col } } : t
