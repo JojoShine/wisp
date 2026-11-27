@@ -1,0 +1,330 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronRight,
+  FileCode2,
+  FileText,
+  Folder,
+  FolderOpen,
+  RefreshCw,
+} from 'lucide-react';
+import { useWispStore } from '../store/useWispStore';
+import type { FileTreeNode } from '../types';
+import { extractOutlineHeadings, getExtension, getFileName } from '../utils/fileTypes';
+
+const MARKDOWN_EXTS = new Set(['md', 'markdown', 'mdx']);
+
+interface TreeItemProps {
+  node: FileTreeNode;
+  depth: number;
+  activePath: string | null;
+  expanded: Set<string>;
+  onToggleDir: (path: string) => void;
+  onSelectFile: (path: string) => void;
+}
+
+const TreeItem: React.FC<TreeItemProps> = ({
+  node,
+  depth,
+  activePath,
+  expanded,
+  onToggleDir,
+  onSelectFile,
+}) => {
+  const isOpen = expanded.has(node.path);
+  const isActive = !node.isDir && activePath === node.path;
+  const ext = getExtension(node.name);
+  const isMd = MARKDOWN_EXTS.has(ext);
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => (node.isDir ? onToggleDir(node.path) : onSelectFile(node.path))}
+        title={node.path}
+        className="w-full flex items-center text-left rounded-[6px] transition-colors cursor-pointer"
+        style={{
+          height: 32,
+          marginBottom: 2,
+          paddingLeft: 10 + depth * 16,
+          paddingRight: 10,
+          fontSize: 13,
+          lineHeight: 1.4,
+          backgroundColor: isActive ? 'var(--bg-active-item)' : 'transparent',
+          color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+          fontWeight: isActive ? 500 : 400,
+        }}
+        onMouseEnter={(e) => {
+          if (!isActive) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+        }}
+        onMouseLeave={(e) => {
+          if (!isActive) e.currentTarget.style.backgroundColor = 'transparent';
+        }}
+      >
+        {node.isDir ? (
+          <>
+            <span className="flex items-center justify-center shrink-0 mr-1" style={{ width: 14, color: 'var(--text-muted)' }}>
+              {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            </span>
+            <span className="flex items-center justify-center shrink-0 mr-2" style={{ color: 'var(--text-muted)' }}>
+              {isOpen ? <FolderOpen size={15} strokeWidth={1.7} /> : <Folder size={15} strokeWidth={1.7} />}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="shrink-0 mr-1" style={{ width: 14 }} />
+            <span
+              className="flex items-center justify-center shrink-0 mr-2"
+              style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }}
+            >
+              {isMd ? (
+                <FileText size={15} strokeWidth={1.7} />
+              ) : (
+                <FileCode2 size={15} strokeWidth={1.7} />
+              )}
+            </span>
+          </>
+        )}
+        <span className="truncate">{node.name}</span>
+      </button>
+
+      {node.isDir && isOpen && node.children && node.children.length > 0 && (
+        <div>
+          {node.children.map((child) => (
+            <TreeItem
+              key={child.path}
+              node={child}
+              depth={depth + 1}
+              activePath={activePath}
+              expanded={expanded}
+              onToggleDir={onToggleDir}
+              onSelectFile={onSelectFile}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const Sidebar: React.FC = () => {
+  const sidebarOpen = useWispStore((s) => s.sidebarOpen);
+  const sidebarTab = useWispStore((s) => s.sidebarTab);
+  const sidebarWidth = useWispStore((s) => s.sidebarWidth);
+  const folderRoot = useWispStore((s) => s.folderRoot);
+  const fileTree = useWispStore((s) => s.fileTree);
+  const tabs = useWispStore((s) => s.tabs);
+  const activeTabId = useWispStore((s) => s.activeTabId);
+
+  const setSidebarTab = useWispStore((s) => s.setSidebarTab);
+  const setSidebarWidth = useWispStore((s) => s.setSidebarWidth);
+  const openFolderPrompt = useWispStore((s) => s.openFolderPrompt);
+  const refreshFolderTree = useWispStore((s) => s.refreshFolderTree);
+  const openFileFromDisk = useWispStore((s) => s.openFileFromDisk);
+  const requestJumpToLine = useWispStore((s) => s.requestJumpToLine);
+
+  const [expandedDirs, setExpandedDirs] = useState<Set<string>>(() => new Set());
+
+  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+
+  const headings = useMemo(() => {
+    if (!activeTab || !activeTab.isMarkdown) return [];
+    return extractOutlineHeadings(activeTab.content);
+  }, [activeTab]);
+
+  if (!sidebarOpen) return null;
+
+  const toggleDir = (path: string) => {
+    setExpandedDirs((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
+  };
+
+  const handleResizeMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = sidebarWidth;
+    const onMove = (moveEv: MouseEvent) => {
+      setSidebarWidth(startW + (moveEv.clientX - startX));
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  return (
+    <aside
+      className="relative flex flex-col shrink-0 select-none h-full"
+      style={{
+        width: sidebarWidth,
+        backgroundColor: 'var(--bg-sidebar)',
+        borderRight: '1px solid var(--border-hairline)',
+      }}
+    >
+      {/* Top 2-Tab Pill Switcher */}
+      <div className="shrink-0" style={{ padding: '10px 12px 8px' }}>
+        <div
+          className="grid grid-cols-2 rounded-[7px] p-[2px]"
+          style={{
+            height: 28,
+            backgroundColor: 'var(--bg-pill-track)',
+            border: '1px solid var(--border-hairline)',
+          }}
+        >
+          {(
+            [
+              { id: 'files', label: '文件' },
+              { id: 'outline', label: '大纲' },
+            ] as const
+          ).map((item) => {
+            const selected = sidebarTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setSidebarTab(item.id)}
+                className="flex items-center justify-center rounded-[5px] text-[12px] transition-all cursor-pointer"
+                style={{
+                  backgroundColor: selected ? 'var(--bg-pill-active)' : 'transparent',
+                  color: selected ? 'var(--text-primary)' : 'var(--text-muted)',
+                  fontWeight: selected ? 500 : 400,
+                  boxShadow: selected ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
+                }}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Sidebar Body */}
+      {sidebarTab === 'files' ? (
+        <div className="flex flex-col flex-1 min-h-0">
+          {folderRoot ? (
+            <>
+              <div
+                className="flex items-center justify-between px-3 py-1.5 shrink-0"
+                style={{ color: 'var(--text-muted)', fontSize: 11.5 }}
+              >
+                <span className="truncate font-medium uppercase tracking-wide" title={folderRoot}>
+                  {getFileName(folderRoot, folderRoot)}
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void refreshFolderTree()}
+                    title="刷新目录"
+                    className="flex items-center justify-center rounded-[4px] p-1 cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <RefreshCw size={12.5} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void openFolderPrompt()}
+                    title="切换文件夹 (⌘⇧O)"
+                    className="flex items-center justify-center rounded-[4px] p-1 cursor-pointer"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <FolderOpen size={12.5} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-2 pb-4">
+                {fileTree.length === 0 ? (
+                  <p className="px-3 py-4 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+                    文件夹为空
+                  </p>
+                ) : (
+                  fileTree.map((node) => (
+                    <TreeItem
+                      key={node.path}
+                      node={node}
+                      depth={0}
+                      activePath={activeTab?.path ?? null}
+                      expanded={expandedDirs}
+                      onToggleDir={toggleDir}
+                      onSelectFile={(p) => void openFileFromDisk(p)}
+                    />
+                  ))
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-col items-center justify-center flex-1 px-5 text-center gap-3">
+              <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                尚未打开文件夹，可直接拖入目录或点击下方按钮浏览本地文件。
+              </p>
+              <button
+                type="button"
+                onClick={() => void openFolderPrompt()}
+                className="px-3 py-1.5 rounded-[7px] text-[12.5px] font-medium cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                打开文件夹
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div className="flex-1 overflow-y-auto px-2 pb-4 pt-1">
+          {!activeTab?.isMarkdown ? (
+            <div className="px-3 py-6 text-center text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+              当前为纯文本模式，无大纲结构
+            </div>
+          ) : headings.length === 0 ? (
+            <div className="px-3 py-6 text-center text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
+              暂无 Markdown 标题
+            </div>
+          ) : (
+            headings.map((heading) => (
+              <button
+                key={heading.id}
+                type="button"
+                onClick={() => requestJumpToLine(heading.line)}
+                title={`第 ${heading.line} 行：${heading.text}`}
+                className="w-full flex items-center text-left rounded-[6px] transition-colors cursor-pointer"
+                style={{
+                  height: 32,
+                  marginBottom: 2,
+                  paddingLeft: 10 + (heading.level - 1) * 12,
+                  paddingRight: 10,
+                  fontSize: 13,
+                  lineHeight: 1.4,
+                  color: heading.level <= 2 ? 'var(--text-primary)' : 'var(--text-secondary)',
+                  fontWeight: heading.level === 1 ? 600 : heading.level === 2 ? 500 : 400,
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = 'transparent';
+                }}
+              >
+                <span className="truncate">{heading.text}</span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Right Edge Resize Handle */}
+      <div
+        onMouseDown={handleResizeMouseDown}
+        className="absolute top-0 right-[-3px] w-[6px] h-full cursor-col-resize z-20"
+      />
+    </aside>
+  );
+};

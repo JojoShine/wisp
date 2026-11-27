@@ -1,0 +1,169 @@
+import type { CursorStats, FileLanguage, OutlineHeading } from '../types';
+
+const MARKDOWN_EXTS = new Set(['md', 'markdown', 'mdx']);
+
+export interface FileTypeInfo {
+  isMarkdown: boolean;
+  language: FileLanguage;
+  label: string;
+}
+
+export function getFileName(path: string | null, fallback = 'Untitled.md'): string {
+  if (!path) return fallback;
+  const parts = path.split(/[/\\]/);
+  return parts[parts.length - 1] || fallback;
+}
+
+export function getDirName(path: string | null): string | null {
+  if (!path) return null;
+  const idx = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  if (idx <= 0) return null;
+  return path.slice(0, idx);
+}
+
+export function getExtension(filename: string): string {
+  const base = getFileName(filename, '');
+  const dot = base.lastIndexOf('.');
+  if (dot <= 0 || dot === base.length - 1) return '';
+  return base.slice(dot + 1).toLowerCase();
+}
+
+export function detectFileType(pathOrName: string | null): FileTypeInfo {
+  if (!pathOrName) {
+    return { isMarkdown: true, language: 'markdown', label: 'Markdown' };
+  }
+  const ext = getExtension(pathOrName);
+  if (MARKDOWN_EXTS.has(ext)) {
+    return { isMarkdown: true, language: 'markdown', label: 'Markdown' };
+  }
+  switch (ext) {
+    case 'json':
+    case 'jsonc':
+      return { isMarkdown: false, language: 'json', label: 'JSON' };
+    case 'yaml':
+    case 'yml':
+      return { isMarkdown: false, language: 'yaml', label: 'YAML' };
+    case 'toml':
+      return { isMarkdown: false, language: 'toml', label: 'TOML' };
+    case 'js':
+    case 'mjs':
+    case 'cjs':
+    case 'jsx':
+      return { isMarkdown: false, language: 'javascript', label: 'JavaScript' };
+    case 'ts':
+    case 'mts':
+    case 'tsx':
+      return { isMarkdown: false, language: 'typescript', label: 'TypeScript' };
+    case 'html':
+    case 'htm':
+    case 'xml':
+    case 'svg':
+      return { isMarkdown: false, language: 'html', label: 'HTML / XML' };
+    case 'css':
+    case 'scss':
+      return { isMarkdown: false, language: 'css', label: 'CSS' };
+    case 'py':
+      return { isMarkdown: false, language: 'python', label: 'Python' };
+    case 'rs':
+      return { isMarkdown: false, language: 'rust', label: 'Rust' };
+    case 'log':
+      return { isMarkdown: false, language: 'plain', label: 'Log' };
+    case 'csv':
+      return { isMarkdown: false, language: 'plain', label: 'CSV' };
+    default:
+      return { isMarkdown: false, language: 'plain', label: 'Plain Text' };
+  }
+}
+
+/**
+ * Accurately counts words for both CJK characters and Latin/alphanumeric words.
+ */
+export function computeTextStats(content: string, line = 1, col = 1): CursorStats {
+  const chars = content.length;
+  if (chars === 0) {
+    return { line, col, words: 0, chars: 0 };
+  }
+  const cjkMatches = content.match(/[\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u30FF\uAC00-\uD7AF]/g);
+  const cjkCount = cjkMatches ? cjkMatches.length : 0;
+  const nonCjk = content.replace(/[\u4E00-\u9FFF\u3400-\u4DBF\u3040-\u30FF\uAC00-\uD7AF]/g, ' ');
+  const latinMatches = nonCjk.match(/[A-Za-z0-9_'-]+/g);
+  const latinCount = latinMatches ? latinMatches.length : 0;
+
+  return {
+    line,
+    col,
+    words: cjkCount + latinCount,
+    chars,
+  };
+}
+
+/**
+ * Extracts Markdown headings while skipping fenced code blocks.
+ */
+export function extractOutlineHeadings(content: string): OutlineHeading[] {
+  const lines = content.split(/\r?\n/);
+  const headings: OutlineHeading[] = [];
+  let inFence = false;
+  let fenceChar = '';
+  let fenceLen = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+    const fenceMatch = rawLine.match(/^\s*(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (!inFence) {
+        inFence = true;
+        fenceChar = marker[0];
+        fenceLen = marker.length;
+      } else if (marker[0] === fenceChar && marker.length >= fenceLen) {
+        inFence = false;
+      }
+      continue;
+    }
+    if (inFence) continue;
+
+    const match = rawLine.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (match) {
+      const level = match[1].length;
+      const text = match[2]
+        .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+        .replace(/[*_`~]/g, '')
+        .trim();
+      if (text) {
+        headings.push({
+          level,
+          text,
+          line: i + 1,
+          id: `heading-${i + 1}`,
+        });
+      }
+    }
+  }
+  return headings;
+}
+
+export function resolveLocalImagePath(docPath: string | null, src: string): string | null {
+  if (!src) return null;
+  if (/^(https?:|data:|blob:|asset:|mailto:)/i.test(src)) {
+    return null;
+  }
+  const cleanSrc = decodeURIComponent(src.split('?')[0].split('#')[0]);
+  if (cleanSrc.startsWith('/')) {
+    return cleanSrc;
+  }
+  const baseDir = getDirName(docPath);
+  if (!baseDir) return null;
+
+  const baseParts = baseDir.split('/').filter(Boolean);
+  const relParts = cleanSrc.split('/');
+  for (const part of relParts) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      baseParts.pop();
+    } else {
+      baseParts.push(part);
+    }
+  }
+  return '/' + baseParts.join('/');
+}

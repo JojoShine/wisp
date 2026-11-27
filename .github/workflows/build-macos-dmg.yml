@@ -1,0 +1,107 @@
+name: Build macOS DMG
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "macOS target architecture"
+        required: true
+        default: "both"
+        type: choice
+        options:
+          - both
+          - aarch64-apple-darwin
+          - x86_64-apple-darwin
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build DMG (${{ matrix.arch_label }})
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch_label: Apple Silicon (arm64)
+          - target: x86_64-apple-darwin
+            arch_label: Intel (x64)
+
+    steps:
+      - name: Check target filter
+        id: filter
+        shell: bash
+        run: |
+          SELECTED="${{ github.event.inputs.target || 'both' }}"
+          if [ "$SELECTED" = "both" ] || [ "$SELECTED" = "${{ matrix.target }}" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust toolchain
+        if: steps.filter.outputs.run == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust build artifacts
+        if: steps.filter.outputs.run == 'true'
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        if: steps.filter.outputs.run == 'true'
+        run: npm ci || npm install
+
+      - name: Typecheck and build unsigned macOS DMG
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          npm run typecheck
+          npx tauri build --target ${{ matrix.target }} --bundles dmg
+
+      - name: List generated DMG artifacts
+        if: steps.filter.outputs.run == 'true'
+        run: ls -lh src-tauri/target/${{ matrix.target }}/release/bundle/dmg/
+
+      - name: Upload DMG artifact
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wisp-${{ matrix.target }}-dmg
+          path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+
+      - name: Attach DMG to GitHub Release (on v* tag push)
+        if: steps.filter.outputs.run == 'true' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          generate_release_notes: true
+          body: |
+            ## Wisp macOS 安装说明（未签名版本）
+
+            由于本版本暂未经过 Apple Developer 签名与公证，首次拖拽至「应用程序」打开时如遇 macOS 安全拦截（提示“已损坏”或“无法验证开发者”），请在终端执行一次以下命令即可正常启动：
+
+            ```bash
+            xattr -cr /Applications/Wisp.app
+            ```
+          files: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg

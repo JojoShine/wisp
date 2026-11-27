@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Wisp</title>
+    <style>
+      /* Prevent white flash on dark mode cold start (<500ms goal) */
+      html, body {
+        margin: 0;
+        padding: 0;
+        background-color: #FAF9F5;
+        color: #2B2A28;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme="light"]),
+        html:not([data-theme="light"]) body {
+          background-color: #1E1E1C;
+          color: #E4E2DA;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

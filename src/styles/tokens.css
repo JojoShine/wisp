@@ -1,0 +1,497 @@
+@import "tailwindcss";
+
+:root {
+  /* Warm Paper Light Theme */
+  --bg-canvas: #FAF9F5;
+  --bg-titlebar: #F2F0EA;
+  --bg-sidebar: #F3F1EB;
+  --bg-elevated: #FDFCF9;
+  --bg-code: #F2EFE8;
+  --bg-hover: #EAE7DF;
+  --bg-active-item: #E4E0D6;
+  --bg-pill-track: rgba(43, 42, 40, 0.055);
+  --bg-pill-active: #FDFCF9;
+  --border-hairline: #E6E2D9;
+  --border-subtle: #DAD5C9;
+  --text-primary: #2B2A28;
+  --text-secondary: #5E5B54;
+  --text-muted: #8A857C;
+  --accent: #4B6E8C;
+  --accent-soft: rgba(75, 110, 140, 0.12);
+  --dirty-dot: #D9822B;
+  --match-bg: rgba(217, 130, 43, 0.22);
+  --match-active-bg: rgba(217, 130, 43, 0.48);
+
+  /* Syntax Highlighting (Paper Light) */
+  --syn-heading: #3D5E7A;
+  --syn-meta: #9C968A;
+  --syn-string: #4F7659;
+  --syn-number: #9E6338;
+  --syn-keyword: #3D5E7A;
+  --syn-comment: #959086;
+  --syn-type: #7A5478;
+
+  /* Shadows */
+  --shadow-floating: 0 6px 20px rgba(43, 42, 40, 0.08), 0 1px 3px rgba(43, 42, 40, 0.06);
+  --shadow-modal: 0 18px 48px rgba(43, 42, 40, 0.16), 0 2px 6px rgba(43, 42, 40, 0.08);
+
+  /* Fonts */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+  --font-prose: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  /* Soft Charcoal Dark Theme */
+  --bg-canvas: #1E1E1C;
+  --bg-titlebar: #171716;
+  --bg-sidebar: #1A1A18;
+  --bg-elevated: #252422;
+  --bg-code: #262523;
+  --bg-hover: #2A2926;
+  --bg-active-item: #32312D;
+  --bg-pill-track: rgba(228, 226, 218, 0.07);
+  --bg-pill-active: #2E2D2A;
+  --border-hairline: #2D2C29;
+  --border-subtle: #3B3935;
+  --text-primary: #E4E2DA;
+  --text-secondary: #A8A49B;
+  --text-muted: #7E7A72;
+  --accent: #7BA2C6;
+  --accent-soft: rgba(123, 162, 198, 0.16);
+  --dirty-dot: #E09B4B;
+  --match-bg: rgba(224, 155, 75, 0.24);
+  --match-active-bg: rgba(224, 155, 75, 0.52);
+
+  /* Syntax Highlighting (Soft Charcoal Dark) */
+  --syn-heading: #8BB1D4;
+  --syn-meta: #6E6A62;
+  --syn-string: #8EB597;
+  --syn-number: #D49C6A;
+  --syn-keyword: #8BB1D4;
+  --syn-comment: #6F6B63;
+  --syn-type: #BC99BA;
+
+  --shadow-floating: 0 8px 24px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.25);
+  --shadow-modal: 0 22px 56px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle native-feeling scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background-color: var(--border-subtle);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--text-muted);
+}
+
+/* Tab strip without visible scrollbar */
+.wisp-tab-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* CodeMirror 6 Base Integration */
+.cm-editor {
+  height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  outline: none !important;
+}
+
+.cm-editor.cm-focused {
+  outline: none !important;
+}
+
+.cm-scroller {
+  overflow: auto;
+  padding: 18px 0 48px 0;
+}
+
+.cm-content {
+  padding: 0 28px;
+  caret-color: var(--accent);
+}
+
+.cm-gutters {
+  background-color: var(--bg-canvas) !important;
+  color: var(--text-muted) !important;
+  border-right: none !important;
+  padding-left: 12px;
+  padding-right: 4px;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-lineNumbers .cm-gutterElement {
+  min-width: 28px;
+  font-size: 0.85em;
+  opacity: 0.72;
+}
+
+.cm-activeLine {
+  background-color: transparent !important;
+}
+
+.cm-activeLineGutter {
+  background-color: transparent !important;
+  color: var(--text-secondary) !important;
+  opacity: 1 !important;
+}
+
+.cm-selectionBackground,
+.cm-editor.cm-focused .cm-selectionBackground {
+  background-color: var(--accent-soft) !important;
+}
+
+.cm-searchMatch {
+  background-color: var(--match-bg);
+  border-radius: 2px;
+}
+
+.cm-searchMatch.cm-searchMatch-selected {
+  background-color: var(--match-active-bg);
+}
+
+.cm-cursor,
+.cm-dropCursor {
+  border-left: 1.5px solid var(--accent) !important;
+}
+
+/* =========================================================
+ * Markdown Preview Typography (.wisp-prose)
+ * ========================================================= */
+.wisp-prose {
+  font-family: var(--font-prose);
+  color: var(--text-primary);
+  line-height: 1.72;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.wisp-prose > *:first-child {
+  margin-top: 0;
+}
+
+.wisp-prose h1,
+.wisp-prose h2,
+.wisp-prose h3,
+.wisp-prose h4,
+.wisp-prose h5,
+.wisp-prose h6 {
+  color: var(--text-primary);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin-top: 1.55em;
+  margin-bottom: 0.6em;
+}
+
+.wisp-prose h1 {
+  font-size: 1.75em;
+  line-height: 1.3;
+  font-weight: 700;
+  margin-top: 0.4em;
+}
+
+.wisp-prose h2 {
+  font-size: 1.38em;
+  line-height: 1.35;
+  padding-bottom: 0.32em;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.wisp-prose h3 {
+  font-size: 1.15em;
+  line-height: 1.4;
+}
+
+.wisp-prose h4 {
+  font-size: 1em;
+}
+
+.wisp-prose p {
+  margin-top: 0;
+  margin-bottom: 1.05em;
+}
+
+.wisp-prose a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-soft);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 0.15s ease;
+}
+
+.wisp-prose a:hover {
+  text-decoration-color: var(--accent);
+}
+
+.wisp-prose strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wisp-prose blockquote {
+  margin: 1.15em 0;
+  padding: 0.25em 0 0.25em 1.05em;
+  border-left: 3px solid var(--accent);
+  color: var(--text-secondary);
+}
+
+.wisp-prose blockquote > p:last-child {
+  margin-bottom: 0;
+}
+
+.wisp-prose ul,
+.wisp-prose ol {
+  margin: 0.6em 0 1.05em 0;
+  padding-left: 1.55em;
+}
+
+.wisp-prose ul {
+  list-style-type: disc;
+}
+
+.wisp-prose ol {
+  list-style-type: decimal;
+}
+
+.wisp-prose li {
+  margin: 0.28em 0;
+}
+
+.wisp-prose ul.contains-task-list {
+  list-style: none;
+  padding-left: 0.2em;
+}
+
+.wisp-prose li.task-list-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55em;
+}
+
+.wisp-prose input.task-list-item-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 15px;
+  height: 15px;
+  min-width: 15px;
+  margin-top: 0.38em;
+  border: 1.5px solid var(--border-subtle);
+  border-radius: 4px;
+  background-color: var(--bg-canvas);
+  cursor: pointer;
+  position: relative;
+  transition: all 0.14s ease;
+}
+
+.wisp-prose input.task-list-item-checkbox:hover {
+  border-color: var(--accent);
+}
+
+.wisp-prose input.task-list-item-checkbox:checked {
+  background-color: var(--accent);
+  border-color: var(--accent);
+}
+
+.wisp-prose input.task-list-item-checkbox:checked::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4.5px;
+  height: 8.5px;
+  border: solid #FAF9F5;
+  border-width: 0 1.8px 1.8px 0;
+  transform: rotate(42deg);
+}
+
+.wisp-prose hr {
+  border: none;
+  border-top: 1px solid var(--border-hairline);
+  margin: 1.8em 0;
+}
+
+.wisp-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+  background-color: var(--bg-code);
+  padding: 0.14em 0.42em;
+  border-radius: 4px;
+}
+
+.wisp-prose .wisp-code-block {
+  position: relative;
+  margin: 1.15em 0;
+}
+
+.wisp-prose pre {
+  margin: 0;
+  padding: 14px 16px;
+  background-color: var(--bg-code);
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.6;
+}
+
+.wisp-prose pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+  font-size: 0.86em;
+  color: var(--text-primary);
+}
+
+.wisp-prose .wisp-code-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-family: var(--font-ui);
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: 5px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.wisp-prose .wisp-code-block:hover .wisp-code-copy {
+  opacity: 1;
+}
+
+.wisp-prose .wisp-code-copy:hover {
+  color: var(--text-primary);
+}
+
+/* Minimal Three-Line Tables */
+.wisp-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.25em 0;
+  font-size: 0.94em;
+}
+
+.wisp-prose thead th {
+  text-align: left;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-bottom: 1.5px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.wisp-prose tbody td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+}
+
+.wisp-prose tbody tr:last-child td {
+  border-bottom-color: var(--border-subtle);
+}
+
+.wisp-prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  margin: 0.9em 0;
+  display: block;
+}
+
+/* KaTeX Math Containers */
+.wisp-prose .wisp-math-block {
+  margin: 1.2em 0;
+  padding: 0.25em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+}
+
+.wisp-prose .katex-display {
+  margin: 0;
+}
+
+/* Highlight.js Paper-Compatible Syntax Tokens */
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-name {
+  color: var(--syn-keyword);
+}
+
+.hljs-string,
+.hljs-attr,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-addition {
+  color: var(--syn-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-variable,
+.hljs-template-variable {
+  color: var(--syn-number);
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-type,
+.hljs-class .hljs-title {
+  color: var(--syn-type);
+}
+
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+  color: var(--syn-comment);
+  font-style: italic;
+}
+
+.hljs-punctuation,
+.hljs-operator {
+  color: var(--syn-meta);
+}

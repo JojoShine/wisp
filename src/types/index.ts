@@ -1,0 +1,67 @@
+export type FileLanguage =
+  | 'markdown'
+  | 'plain'
+  | 'json'
+  | 'yaml'
+  | 'toml'
+  | 'javascript'
+  | 'typescript'
+  | 'html'
+  | 'css'
+  | 'python'
+  | 'rust';
+
+export type MarkdownViewMode = 'edit' | 'split' | 'preview';
+export type ThemePreference = 'system' | 'light' | 'dark';
+export type SidebarTab = 'files' | 'outline';
+export type LineEnding = 'LF' | 'CRLF';
+
+export interface CursorStats {
+  line: number;
+  col: number;
+  words: number;
+  chars: number;
+}
+
+export interface TabDocument {
+  id: string;
+  title: string;
+  path: string | null;
+  content: string;
+  savedContent: string;
+  isDirty: boolean;
+  isMarkdown: boolean;
+  language: FileLanguage;
+  languageLabel: string;
+  lineEnding: LineEnding;
+  viewMode: MarkdownViewMode;
+  cursor: CursorStats;
+  externalChangePending: boolean;
+  revision: number;
+}
+
+export interface FileTreeNode {
+  name: string;
+  path: string;
+  isDir: boolean;
+  children?: FileTreeNode[] | null;
+}
+
+export interface OutlineHeading {
+  level: number;
+  text: string;
+  line: number;
+  id: string;
+}
+
+export interface AppSettings {
+  theme: ThemePreference;
+  fontFamily: string;
+  fontSize: number;
+  tabSize: 2 | 4;
+  showLineNumbers: boolean;
+  wordWrap: boolean;
+  defaultMarkdownView: MarkdownViewMode;
+  enableKatex: boolean;
+  autoSaveOnBlur: boolean;
+}
