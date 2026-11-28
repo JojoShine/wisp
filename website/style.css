@@ -799,11 +799,26 @@ a {
 
 .install-note {
   max-width: 720px;
-  margin: 0 auto;
+  margin: 0 auto 14px;
   padding: 20px 24px;
   border-radius: 12px;
   background: var(--bg-tinted);
   border: 1px solid var(--border);
+}
+
+.install-note-primary {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+}
+
+.copy-btn-primary {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  border-color: transparent;
+}
+
+.copy-btn-primary:hover {
+  background: var(--btn-primary-hover);
 }
 
 .install-note-head {

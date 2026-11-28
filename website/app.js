@@ -1,6 +1,6 @@
 (function () {
   const OSS_BASE = 'https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp';
-  const FALLBACK_VERSION = '0.1.0';
+  const FALLBACK_VERSION = '0.1.1';
 
   const I18N = {
     zh: {
@@ -54,9 +54,12 @@
       intelChipDesc: 'x86_64 架构 Mac',
       recommended: '推荐',
       downloadDmg: '下载 DMG 安装包',
-      installTipTitle: '首次打开提示（未签名独立构建）',
+      oneLineTitle: '终端一键免拦截安装（推荐）',
+      oneLineDesc:
+        '自动识别 Apple Silicon / Intel 芯片，下载最新 DMG 安装至「应用程序」并直接启动，全程不触发 macOS 隔离拦截：',
+      installTipTitle: '手动下载 DMG 首次打开提示（macOS 15+）',
       installTipDesc:
-        '将 Wisp.app 拖入「应用程序」后，如遇 macOS 安全拦截，在终端执行一次以下命令即可：',
+        '浏览器下载的未公证 DMG 会被 macOS 标记隔离（可能提示“已损坏”且隐私与安全性中无“仍要打开”），拖入应用程序后执行一次以下命令即可永久解除：',
       copyCmd: '复制',
       copiedCmd: '已复制',
       footerTagline: 'Minimalist macOS Text & Markdown Editor',
@@ -114,9 +117,12 @@
       intelChipDesc: 'x86_64 Intel Macs',
       recommended: 'Recommended',
       downloadDmg: 'Download DMG',
-      installTipTitle: 'First-Launch Tip (Unsigned Indie Build)',
+      oneLineTitle: 'One-Line Terminal Install (Recommended · No Gatekeeper Prompt)',
+      oneLineDesc:
+        'Auto-detects Apple Silicon or Intel, downloads the latest DMG into Applications, and launches Wisp cleanly without browser quarantine:',
+      installTipTitle: 'Manual DMG First-Launch Tip (macOS 15+)',
       installTipDesc:
-        'After dragging Wisp.app to Applications, if macOS Gatekeeper warns about an unverified developer, run this once in Terminal:',
+        'Browser-downloaded unsigned DMGs receive a quarantine flag on macOS 15+ (hiding "Open Anyway"). Drag Wisp.app to Applications and run once:',
       copyCmd: 'Copy',
       copiedCmd: 'Copied',
       footerTagline: 'Minimalist macOS Text & Markdown Editor',
@@ -204,19 +210,22 @@
     });
   });
 
-  // Copy Gatekeeper xattr command
-  const copyBtn = document.getElementById('copy-cmd-btn');
-  const cmdEl = document.getElementById('xattr-cmd');
-  if (copyBtn && cmdEl) {
-    copyBtn.addEventListener('click', () => {
-      navigator.clipboard.writeText(cmdEl.textContent || '').then(() => {
-        copyBtn.textContent = I18N[currentLang].copiedCmd;
+  // Copy helper for Terminal commands
+  function bindCopyButton(btnId, codeId) {
+    const btn = document.getElementById(btnId);
+    const code = document.getElementById(codeId);
+    if (!btn || !code) return;
+    btn.addEventListener('click', () => {
+      navigator.clipboard.writeText(code.textContent || '').then(() => {
+        btn.textContent = I18N[currentLang].copiedCmd;
         setTimeout(() => {
-          copyBtn.textContent = I18N[currentLang].copyCmd;
+          btn.textContent = I18N[currentLang].copyCmd;
         }, 1600);
       });
     });
   }
+  bindCopyButton('copy-install-btn', 'install-sh-cmd');
+  bindCopyButton('copy-cmd-btn', 'xattr-cmd');
 
   // Dynamically hydrate latest version & OSS download links from latest.json
   function applyVersion(ver) {

@@ -51,13 +51,16 @@
 
 ## 下载与安装
 
-- **Apple Silicon (M 芯片)**：[Wisp_0.1.0_aarch64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.0/Wisp_0.1.0_aarch64.dmg)
-- **Intel 芯片**：[Wisp_0.1.0_x64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.0/Wisp_0.1.0_x64.dmg)
+- **官网下载**：https://tbtparent.me/wisp/
+- **终端一键免拦截安装（推荐，自动识别 Apple Silicon / Intel）**：
+  ```bash
+  curl -fsSL https://tbtparent.me/wisp/install.sh | bash
+  ```
+- **手动下载 DMG**：
+  - Apple Silicon (M 芯片)：[Wisp_0.1.1_aarch64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.1/Wisp_0.1.1_aarch64.dmg)
+  - Intel 芯片：[Wisp_0.1.1_x64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.1/Wisp_0.1.1_x64.dmg)
 
-> 首次将 `Wisp.app` 拖入「应用程序」后，如遇 macOS 提示“无法验证开发者”或“已损坏”，在终端执行一次以下命令即可正常打开：
-> ```bash
-> xattr -cr /Applications/Wisp.app
-> ```
+> 若手动通过浏览器下载 DMG 并拖入「应用程序」，macOS 15+ 可能会提示“已损坏”且隐私与安全性中不显示“仍要打开”，在终端执行一次 `xattr -cr /Applications/Wisp.app` 即可永久解除隔离标记。
 
 ---
 

@@ -1,6 +1,6 @@
 [package]
 name = "wisp"
-version = "0.1.0"
+version = "0.1.1"
 description = "Minimalist macOS plain-text and Markdown editor"
 authors = ["Wisp"]
 edition = "2021"

@@ -280,11 +280,23 @@
           </div>
         </div>
 
-        <!-- Gatekeeper Tip -->
+        <!-- One-line Zero-Gatekeeper Terminal Installer -->
+        <div class="install-note install-note-primary">
+          <div class="install-note-head">
+            <strong data-i18n="oneLineTitle">终端一键免拦截安装（推荐）</strong>
+            <span data-i18n="oneLineDesc">自动识别 Apple Silicon / Intel 芯片，下载最新 DMG 安装至「应用程序」并直接启动，全程不触发 macOS 隔离拦截：</span>
+          </div>
+          <div class="cmd-box">
+            <code id="install-sh-cmd">curl -fsSL https://tbtparent.me/wisp/install.sh | bash</code>
+            <button type="button" id="copy-install-btn" class="copy-btn copy-btn-primary" data-i18n="copyCmd">复制</button>
+          </div>
+        </div>
+
+        <!-- Gatekeeper Tip for Manual DMG -->
         <div class="install-note">
           <div class="install-note-head">
-            <strong data-i18n="installTipTitle">首次打开提示（未签名独立构建）</strong>
-            <span data-i18n="installTipDesc">将 Wisp.app 拖入「应用程序」后，如遇 macOS 安全拦截，在终端执行一次以下命令即可：</span>
+            <strong data-i18n="installTipTitle">手动下载 DMG 首次打开提示（macOS 15+）</strong>
+            <span data-i18n="installTipDesc">浏览器下载的未公证 DMG 会被 macOS 标记隔离（可能提示“已损坏”且隐私与安全性中无“仍要打开”），拖入应用程序后执行一次以下命令即可永久解除：</span>
           </div>
           <div class="cmd-box">
             <code id="xattr-cmd">xattr -cr /Applications/Wisp.app</code>
