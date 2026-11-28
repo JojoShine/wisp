@@ -173,12 +173,24 @@ export function extractOutlineHeadings(content: string): OutlineHeading[] {
   return headings;
 }
 
+const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'ico', 'avif']);
+
+export function isImageFilePath(pathOrName: string): boolean {
+  return IMAGE_EXTS.has(getExtension(pathOrName));
+}
+
 export function resolveLocalImagePath(docPath: string | null, src: string): string | null {
   if (!src) return null;
   if (/^(https?:|data:|blob:|asset:|mailto:)/i.test(src)) {
     return null;
   }
-  const cleanSrc = decodeURIComponent(src.split('?')[0].split('#')[0]);
+  const withoutFileScheme = src.startsWith('file://') ? src.slice('file://'.length) : src;
+  let cleanSrc = withoutFileScheme.split('?')[0].split('#')[0];
+  try {
+    cleanSrc = decodeURIComponent(cleanSrc);
+  } catch {
+    // Keep raw string if malformed percent-encoding
+  }
   if (cleanSrc.startsWith('/')) {
     return cleanSrc;
   }

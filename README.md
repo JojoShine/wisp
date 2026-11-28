@@ -20,7 +20,7 @@
 ### 3. MWeb 基因：优雅 Markdown、公式与多格式导出
 - **双向滚动同步**：分屏模式下基于源行号精准插值同步，拖动中缝可自由调节分屏比例（双击恢复 50/50）。
 - **完整 GFM + KaTeX 数学公式**：支持表格、可点击回写源码的任务列表复选框、按需语言代码高亮与一键复制、行内 `$...$` 与块级 `$$...$$` 数学公式。
-- **本地图片与截图粘贴**：通过 Tauri `assetProtocol` 无缝渲染本地相对路径图片；Markdown 模式下 `⌘V` 粘贴剪贴板截图自动存入同级 `assets/` 并插入相对路径。
+- **本地图片、截图粘贴与拖入**：Markdown 模式下 `⌘V` 粘贴系统截图、访达图片或网页图片，或直接将本地图片拖入编辑区，均自动存入 `assets/` 并插入 Markdown 链接，预览区即时渲染无裂图。
 - **三格式导出**：支持导出 **PDF**（原生高质量打印排版）、**单文件 HTML**（内联样式与图片 Base64，离线即看）与 **2x 高清长图 PNG**。
 
 ### 4. macOS 原生质感与细节打磨
@@ -57,8 +57,8 @@
   curl -fsSL https://tbtparent.me/wisp/install.sh | bash
   ```
 - **手动下载 DMG**：
-  - Apple Silicon (M 芯片)：[Wisp_0.1.3_aarch64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.3/Wisp_0.1.3_aarch64.dmg)
-  - Intel 芯片：[Wisp_0.1.3_x64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.3/Wisp_0.1.3_x64.dmg)
+  - Apple Silicon (M 芯片)：[Wisp_0.1.4_aarch64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.4/Wisp_0.1.4_aarch64.dmg)
+  - Intel 芯片：[Wisp_0.1.4_x64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.4/Wisp_0.1.4_x64.dmg)
 
 > 若手动通过浏览器下载 DMG 并拖入「应用程序」，macOS 15+ 可能会提示“已损坏”且隐私与安全性中不显示“仍要打开”，在终端执行一次 `xattr -cr /Applications/Wisp.app` 即可永久解除隔离标记。
 

@@ -437,11 +437,71 @@ fn take_pending_opened_paths(state: State<'_, PendingOpenedPaths>) -> Vec<String
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedImageResult {
+    pub markdown_ref: String,
+    pub absolute_path: String,
+}
+
+fn encode_markdown_path(path: &str) -> String {
+    path.replace(' ', "%20")
+        .replace('(', "%28")
+        .replace(')', "%29")
+}
+
+fn resolve_asset_destination(
+    app: &AppHandle,
+    doc_path: &Option<String>,
+    filename: &str,
+) -> Result<(PathBuf, String), String> {
+    if let Some(ref dp) = doc_path {
+        let doc_pb = PathBuf::from(dp);
+        let parent = doc_pb
+            .parent()
+            .ok_or_else(|| "Invalid document path".to_string())?;
+        Ok((
+            parent.join("assets"),
+            encode_markdown_path(&format!("assets/{filename}")),
+        ))
+    } else {
+        let fallback_dir = app
+            .path()
+            .app_data_dir()
+            .unwrap_or_else(|_| std::env::temp_dir())
+            .join("assets");
+        let full_path = fallback_dir.join(filename);
+        Ok((
+            fallback_dir,
+            encode_markdown_path(&full_path.to_string_lossy()),
+        ))
+    }
+}
+
+fn next_image_filename(ext: &str) -> String {
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let clean_ext = ext
+        .trim_start_matches('.')
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase();
+    let final_ext = if clean_ext.is_empty() {
+        "png".to_string()
+    } else {
+        clean_ext
+    };
+    format!("paste-{timestamp}.{final_ext}")
+}
+
 #[tauri::command]
 fn save_clipboard_image(
     app: AppHandle,
     doc_path: Option<String>,
-) -> Result<String, String> {
+) -> Result<SavedImageResult, String> {
     let image = app
         .clipboard()
         .read_image()
@@ -453,30 +513,8 @@ fn save_clipboard_image(
         return Err("Clipboard image is empty".to_string());
     }
 
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let filename = format!("paste-{timestamp}.png");
-
-    let (target_dir, markdown_ref) = if let Some(ref dp) = doc_path {
-        let doc_pb = PathBuf::from(dp);
-        let parent = doc_pb
-            .parent()
-            .ok_or_else(|| "Invalid document path".to_string())?;
-        (parent.join("assets"), format!("assets/{filename}"))
-    } else {
-        let fallback_dir = app
-            .path()
-            .app_data_dir()
-            .unwrap_or_else(|_| std::env::temp_dir())
-            .join("assets");
-        let full_path = fallback_dir.join(&filename);
-        (
-            fallback_dir,
-            full_path.to_string_lossy().into_owned(),
-        )
-    };
+    let filename = next_image_filename("png");
+    let (target_dir, markdown_ref) = resolve_asset_destination(&app, &doc_path, &filename)?;
 
     fs::create_dir_all(&target_dir)
         .map_err(|e| format!("Failed to create assets directory: {e}"))?;
@@ -497,7 +535,66 @@ fn save_clipboard_image(
         .map_err(|e| format!("Failed to write PNG data: {e}"))?;
 
     let _ = app.asset_protocol_scope().allow_directory(&target_dir, true);
-    Ok(markdown_ref)
+    Ok(SavedImageResult {
+        markdown_ref,
+        absolute_path: file_path.to_string_lossy().into_owned(),
+    })
+}
+
+#[tauri::command]
+fn save_image_bytes(
+    app: AppHandle,
+    doc_path: Option<String>,
+    ext: String,
+    bytes: Vec<u8>,
+) -> Result<SavedImageResult, String> {
+    if bytes.is_empty() {
+        return Err("Image bytes are empty".to_string());
+    }
+    let filename = next_image_filename(&ext);
+    let (target_dir, markdown_ref) = resolve_asset_destination(&app, &doc_path, &filename)?;
+
+    fs::create_dir_all(&target_dir)
+        .map_err(|e| format!("Failed to create assets directory: {e}"))?;
+
+    let file_path = target_dir.join(&filename);
+    fs::write(&file_path, &bytes).map_err(|e| format!("Failed to write image file: {e}"))?;
+    let _ = app.asset_protocol_scope().allow_directory(&target_dir, true);
+
+    Ok(SavedImageResult {
+        markdown_ref,
+        absolute_path: file_path.to_string_lossy().into_owned(),
+    })
+}
+
+#[tauri::command]
+fn copy_image_to_assets(
+    app: AppHandle,
+    doc_path: Option<String>,
+    source_path: String,
+) -> Result<SavedImageResult, String> {
+    let src = PathBuf::from(&source_path);
+    if !src.is_file() {
+        return Err(format!("Source image not found: '{source_path}'"));
+    }
+    let ext = src
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("png");
+    let filename = next_image_filename(ext);
+    let (target_dir, markdown_ref) = resolve_asset_destination(&app, &doc_path, &filename)?;
+
+    fs::create_dir_all(&target_dir)
+        .map_err(|e| format!("Failed to create assets directory: {e}"))?;
+
+    let file_path = target_dir.join(&filename);
+    fs::copy(&src, &file_path).map_err(|e| format!("Failed to copy image file: {e}"))?;
+    let _ = app.asset_protocol_scope().allow_directory(&target_dir, true);
+
+    Ok(SavedImageResult {
+        markdown_ref,
+        absolute_path: file_path.to_string_lossy().into_owned(),
+    })
 }
 
 #[tauri::command]
@@ -812,6 +909,8 @@ pub fn run() {
             unwatch_file,
             take_pending_opened_paths,
             save_clipboard_image,
+            save_image_bytes,
+            copy_image_to_assets,
             open_external_url,
             print_window,
             set_menu_locale,

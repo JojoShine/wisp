@@ -263,7 +263,9 @@ function createMarkdownInstance(enableKatex: boolean): MarkdownIt {
       const docPath = (env as { docPath?: string | null })?.docPath ?? null;
       const absPath = resolveLocalImagePath(docPath, rawSrc);
       if (absPath) {
-        token.attrs[srcIdx][1] = toAssetUrl(absPath);
+        const cached = localImageDataUriCache.get(absPath);
+        token.attrs[srcIdx][1] = cached ?? toAssetUrl(absPath);
+        token.attrSet('data-local-path', absPath);
       }
     }
     return defaultImageRender(tokens, idx, options, env, self);
@@ -274,6 +276,21 @@ function createMarkdownInstance(enableKatex: boolean): MarkdownIt {
 
 const mdWithKatex = createMarkdownInstance(true);
 const mdWithoutKatex = createMarkdownInstance(false);
+
+// In-memory cache of local image absolute paths -> data URIs (avoids flicker & guarantees WKWebView display)
+const localImageDataUriCache = new Map<string, string>();
+
+export function getCachedLocalImageUri(absPath: string): string | undefined {
+  return localImageDataUriCache.get(absPath);
+}
+
+export function setCachedLocalImageUri(absPath: string, dataUri: string): void {
+  if (localImageDataUriCache.size > 120) {
+    const firstKey = localImageDataUriCache.keys().next().value;
+    if (firstKey) localImageDataUriCache.delete(firstKey);
+  }
+  localImageDataUriCache.set(absPath, dataUri);
+}
 
 export function renderMarkdownToHtml(
   content: string,

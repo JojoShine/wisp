@@ -118,10 +118,40 @@ export async function takePendingOpenedPaths(): Promise<string[]> {
   }
 }
 
-export async function saveClipboardImage(docPath: string | null): Promise<string | null> {
+export interface SavedImageResult {
+  markdownRef: string;
+  absolutePath: string;
+}
+
+export async function saveClipboardImage(docPath: string | null): Promise<SavedImageResult | null> {
   if (!isTauriRuntime()) return null;
   try {
-    return await invoke<string>('save_clipboard_image', { docPath });
+    return await invoke<SavedImageResult>('save_clipboard_image', { docPath });
+  } catch {
+    return null;
+  }
+}
+
+export async function saveImageBytes(
+  docPath: string | null,
+  ext: string,
+  bytes: number[]
+): Promise<SavedImageResult | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<SavedImageResult>('save_image_bytes', { docPath, ext, bytes });
+  } catch {
+    return null;
+  }
+}
+
+export async function copyImageToAssets(
+  docPath: string | null,
+  sourcePath: string
+): Promise<SavedImageResult | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<SavedImageResult>('copy_image_to_assets', { docPath, sourcePath });
   } catch {
     return null;
   }

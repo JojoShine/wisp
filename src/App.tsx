@@ -11,8 +11,12 @@ import { getTranslations } from './i18n';
 import { useWispStore } from './store/useWispStore';
 import type { ExportFormat } from './types';
 import { exportMarkdown } from './utils/exportMarkdown';
+import { isImageFilePath } from './utils/fileTypes';
+import { setCachedLocalImageUri } from './utils/markdownRenderer';
 import {
   confirmUnsavedChanges,
+  copyImageToAssets,
+  readFileDataUri,
   setMenuLocale,
   setWindowTitle,
   subscribeCloseRequested,
@@ -216,7 +220,42 @@ export const App: React.FC = () => {
         void useWispStore.getState().openPaths(paths);
       });
       const u2 = await subscribeDragDrop((paths) => {
-        void useWispStore.getState().openPaths(paths);
+        void (async () => {
+          const store = useWispStore.getState();
+          const current = store.tabs.find((tItem) => tItem.id === store.activeTabId);
+          const imagePaths: string[] = [];
+          const otherPaths: string[] = [];
+
+          for (const p of paths) {
+            if (current?.isMarkdown && isImageFilePath(p)) {
+              imagePaths.push(p);
+            } else {
+              otherPaths.push(p);
+            }
+          }
+
+          if (imagePaths.length > 0 && current) {
+            const snippets: string[] = [];
+            for (const imgPath of imagePaths) {
+              const saved = await copyImageToAssets(current.path, imgPath);
+              if (saved) {
+                const dataUri = await readFileDataUri(saved.absolutePath);
+                if (dataUri) {
+                  setCachedLocalImageUri(saved.absolutePath, dataUri);
+                }
+                snippets.push(`![](${saved.markdownRef})`);
+              }
+            }
+            if (snippets.length > 0) {
+              editorRef.current?.insertText(snippets.join('\n'));
+              void store.refreshFolderTree();
+            }
+          }
+
+          if (otherPaths.length > 0) {
+            await store.openPaths(otherPaths);
+          }
+        })();
       });
       const u3 = await subscribeFileChanged((path) => {
         void useWispStore.getState().handleExternalFileChanged(path);
@@ -452,6 +491,7 @@ export const App: React.FC = () => {
                     isSplit ? (line) => previewRef.current?.scrollToLine(line) : undefined
                   }
                   onOpenFind={openFindBar}
+                  onImageSaved={() => void useWispStore.getState().refreshFolderTree()}
                   onViewReady={setEditorView}
                 />
               </div>

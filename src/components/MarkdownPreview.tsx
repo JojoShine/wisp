@@ -5,7 +5,12 @@ import React, {
   useMemo,
   useRef,
 } from 'react';
-import { renderMarkdownToHtml } from '../utils/markdownRenderer';
+import {
+  getCachedLocalImageUri,
+  renderMarkdownToHtml,
+  setCachedLocalImageUri,
+} from '../utils/markdownRenderer';
+import { readFileDataUri } from '../utils/tauriBridge';
 
 export interface MarkdownPreviewHandle {
   scrollToLine: (line: number) => void;
@@ -43,6 +48,54 @@ export const MarkdownPreview = forwardRef<MarkdownPreviewHandle, MarkdownPreview
       () => renderMarkdownToHtml(content, docPath, enableKatex),
       [content, docPath, enableKatex]
     );
+
+    // Guarantee every local image loads cleanly in macOS WKWebView:
+    // if asset:// fails for any reason (spaces, CJK, symlinks, new assets/), fall back transparently to Rust base64 data URI.
+    useEffect(() => {
+      const container = scrollRef.current;
+      if (!container) return;
+
+      let cancelled = false;
+      const imgs = Array.from(container.querySelectorAll<HTMLImageElement>('img[data-local-path]'));
+
+      const loadViaDataUri = (img: HTMLImageElement, localPath: string) => {
+        if (img.dataset.fallbackApplied === '1') return;
+        img.dataset.fallbackApplied = '1';
+
+        const cached = getCachedLocalImageUri(localPath);
+        if (cached) {
+          img.src = cached;
+          return;
+        }
+
+        void readFileDataUri(localPath).then((dataUri) => {
+          if (cancelled || !dataUri) return;
+          setCachedLocalImageUri(localPath, dataUri);
+          img.src = dataUri;
+        });
+      };
+
+      const cleanups: (() => void)[] = [];
+      for (const img of imgs) {
+        const localPath = img.getAttribute('data-local-path');
+        if (!localPath) continue;
+        if (img.src.startsWith('data:')) continue;
+
+        const onError = () => loadViaDataUri(img, localPath);
+        img.addEventListener('error', onError, { once: true });
+        cleanups.push(() => img.removeEventListener('error', onError));
+
+        // Catch images that already errored synchronously before effect ran
+        if (img.complete && img.naturalWidth === 0) {
+          loadViaDataUri(img, localPath);
+        }
+      }
+
+      return () => {
+        cancelled = true;
+        cleanups.forEach((fn) => fn());
+      };
+    }, [html]);
 
     useImperativeHandle(ref, () => ({
       scrollToLine: (targetLine: number) => {

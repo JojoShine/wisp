@@ -44,7 +44,12 @@ import { python } from '@codemirror/lang-python';
 import { rust } from '@codemirror/lang-rust';
 import { tags as t } from '@lezer/highlight';
 import type { AppSettings, FileLanguage, TabDocument } from '../types';
-import { saveClipboardImage } from '../utils/tauriBridge';
+import { setCachedLocalImageUri } from '../utils/markdownRenderer';
+import {
+  readFileDataUri,
+  saveClipboardImage,
+  saveImageBytes,
+} from '../utils/tauriBridge';
 
 const paperHighlightStyle = HighlightStyle.define([
   { tag: [t.heading, t.heading1, t.heading2, t.heading3], color: 'var(--syn-heading)', fontWeight: '600' },
@@ -92,6 +97,7 @@ export interface CodeEditorHandle {
   getView: () => EditorView | null;
   scrollToLine: (line: number) => void;
   jumpToLine: (line: number) => void;
+  insertText: (snippet: string) => void;
   focus: () => void;
 }
 
@@ -102,6 +108,7 @@ interface CodeEditorProps {
   onCursorChange: (line: number, col: number) => void;
   onScrollLine?: (line: number) => void;
   onOpenFind: (showReplace: boolean) => void;
+  onImageSaved?: () => void;
   onViewReady?: (view: EditorView | null) => void;
 }
 
@@ -114,6 +121,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onCursorChange,
       onScrollLine,
       onOpenFind,
+      onImageSaved,
       onViewReady,
     },
     ref
@@ -129,6 +137,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onCursorChange,
       onScrollLine,
       onOpenFind,
+      onImageSaved,
       onViewReady,
     });
     callbacksRef.current = {
@@ -136,6 +145,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onCursorChange,
       onScrollLine,
       onOpenFind,
+      onImageSaved,
       onViewReady,
     };
 
@@ -171,6 +181,16 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
         });
         view.focus();
       },
+      insertText: (snippet: string) => {
+        const view = viewRef.current;
+        if (!view) return;
+        const sel = view.state.selection.main;
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: snippet },
+          selection: { anchor: sel.from + snippet.length },
+        });
+        view.focus();
+      },
       focus: () => {
         viewRef.current?.focus();
       },
@@ -193,38 +213,109 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           },
         });
 
+      const mimeToExt = (mime: string, fallbackName?: string): string => {
+        const map: Record<string, string> = {
+          'image/png': 'png',
+          'image/jpeg': 'jpg',
+          'image/jpg': 'jpg',
+          'image/gif': 'gif',
+          'image/webp': 'webp',
+          'image/svg+xml': 'svg',
+          'image/bmp': 'bmp',
+        };
+        if (map[mime]) return map[mime];
+        if (fallbackName && fallbackName.includes('.')) {
+          return fallbackName.split('.').pop()?.toLowerCase() || 'png';
+        }
+        return 'png';
+      };
+
+      const fileToDataUri = (file: Blob): Promise<string | null> =>
+        new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(file);
+        });
+
+      const insertSavedImage = (view: EditorView, markdownRef: string) => {
+        const snippet = `![](${markdownRef})`;
+        const sel = view.state.selection.main;
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: snippet },
+          selection: { anchor: sel.from + snippet.length },
+        });
+        callbacksRef.current.onImageSaved?.();
+      };
+
       const pasteImageHandler = EditorView.domEventHandlers({
         paste: (event, view) => {
           const currentTab = tabRef.current;
           if (!currentTab.isMarkdown) return false;
 
-          const items = event.clipboardData?.items;
-          const hasImageItem = items
-            ? Array.from(items).some((item) => item.type.startsWith('image/'))
-            : false;
-          const plainText = event.clipboardData?.getData('text/plain') ?? '';
-
-          // Only intercept when pasting an image (or empty text payload from macOS screenshot)
-          if (!hasImageItem && plainText.length > 0) {
-            return false;
+          // 1. Check Web Clipboard files/items first (handles screenshots, browser Copy Image, Finder ⌘C on image files)
+          let imageFile: File | null = null;
+          const files = event.clipboardData?.files;
+          if (files && files.length > 0) {
+            for (const f of Array.from(files)) {
+              if (f.type.startsWith('image/')) {
+                imageFile = f;
+                break;
+              }
+            }
+          }
+          if (!imageFile && event.clipboardData?.items) {
+            for (const item of Array.from(event.clipboardData.items)) {
+              if (item.type.startsWith('image/')) {
+                const blob = item.getAsFile();
+                if (blob) {
+                  imageFile = blob;
+                  break;
+                }
+              }
+            }
           }
 
-          if (hasImageItem || plainText.length === 0) {
+          if (imageFile) {
+            event.preventDefault();
+            const capturedFile = imageFile;
             void (async () => {
-              const savedRef = await saveClipboardImage(currentTab.path);
-              if (savedRef) {
-                const snippet = `![](${savedRef})`;
-                const sel = view.state.selection.main;
-                view.dispatch({
-                  changes: { from: sel.from, to: sel.to, insert: snippet },
-                  selection: { anchor: sel.from + snippet.length },
-                });
+              const [buffer, dataUri] = await Promise.all([
+                capturedFile.arrayBuffer(),
+                fileToDataUri(capturedFile),
+              ]);
+              const ext = mimeToExt(capturedFile.type, capturedFile.name);
+              const saved = await saveImageBytes(
+                currentTab.path,
+                ext,
+                Array.from(new Uint8Array(buffer))
+              );
+              if (saved) {
+                if (dataUri) {
+                  setCachedLocalImageUri(saved.absolutePath, dataUri);
+                }
+                insertSavedImage(view, saved.markdownRef);
+              } else if (dataUri) {
+                // Non-Tauri browser preview fallback
+                insertSavedImage(view, dataUri);
               }
             })();
-            if (hasImageItem) {
-              event.preventDefault();
-              return true;
-            }
+            return true;
+          }
+
+          // 2. Fallback: native macOS NSPasteboard image when WKWebView exposes empty text payload
+          const plainText = event.clipboardData?.getData('text/plain') ?? '';
+          if (plainText.length === 0) {
+            void (async () => {
+              const saved = await saveClipboardImage(currentTab.path);
+              if (saved) {
+                const dataUri = await readFileDataUri(saved.absolutePath);
+                if (dataUri) {
+                  setCachedLocalImageUri(saved.absolutePath, dataUri);
+                }
+                insertSavedImage(view, saved.markdownRef);
+              }
+            })();
           }
           return false;
         },
