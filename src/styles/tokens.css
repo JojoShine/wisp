@@ -121,6 +121,11 @@ body,
   -moz-osx-font-smoothing: grayscale;
 }
 
+#root {
+  position: relative;
+  z-index: 1;
+}
+
 /* Subtle native-feeling scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
@@ -544,11 +549,11 @@ body,
     print-color-adjust: exact !important;
   }
 
-  body.wisp-printing-pdf #root {
+  body #root {
     display: none !important;
   }
 
-  body.wisp-printing-pdf .wisp-print-surface {
+  body .wisp-print-surface {
     display: block !important;
     --bg-canvas: #ffffff;
     --bg-code: #f4f2ec;

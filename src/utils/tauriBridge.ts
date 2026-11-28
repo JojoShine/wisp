@@ -206,6 +206,14 @@ export async function confirmUnsavedChanges(
   });
 }
 
+export async function printCurrentWindow(): Promise<void> {
+  if (!isTauriRuntime()) {
+    window.print();
+    return;
+  }
+  await invoke('print_window');
+}
+
 export async function openExternalUrl(url: string): Promise<void> {
   if (!isTauriRuntime()) {
     window.open(url, '_blank', 'noopener,noreferrer');

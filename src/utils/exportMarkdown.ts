@@ -1,8 +1,9 @@
-import { toBlob } from 'html-to-image';
+import { domToBlob } from 'modern-screenshot';
 import type { ExportFormat, TabDocument } from '../types';
 import { resolveLocalImagePath } from './fileTypes';
 import { renderMarkdownToHtml } from './markdownRenderer';
 import {
+  printCurrentWindow,
   readFileDataUri,
   saveExportDialog,
   writeBinaryFile,
@@ -15,7 +16,7 @@ function baseFileName(title: string): string {
 
 /**
  * Replaces local/asset image URLs in rendered HTML with inline base64 data URIs
- * so exported HTML and PNG canvases work 100% offline with zero CORS/taint issues.
+ * so exported HTML, PDF, and PNG canvases work 100% offline with zero CORS/taint issues.
  */
 async function inlineLocalImages(html: string, docPath: string | null): Promise<string> {
   const parser = new DOMParser();
@@ -29,7 +30,10 @@ async function inlineLocalImages(html: string, docPath: string | null): Promise<
     let absPath: string | null = null;
     if (rawSrc.startsWith('asset://localhost/')) {
       absPath = decodeURIComponent(rawSrc.replace('asset://localhost', ''));
-    } else if (rawSrc.startsWith('http://asset.localhost/') || rawSrc.startsWith('https://asset.localhost/')) {
+    } else if (
+      rawSrc.startsWith('http://asset.localhost/') ||
+      rawSrc.startsWith('https://asset.localhost/')
+    ) {
       const idx = rawSrc.indexOf('asset.localhost');
       absPath = decodeURIComponent(rawSrc.slice(idx + 'asset.localhost'.length));
     } else {
@@ -123,27 +127,30 @@ export async function exportMarkdown(
   const title = baseFileName(tab.title);
 
   if (format === 'pdf') {
-    const surface = document.createElement('div');
-    surface.className = 'wisp-print-surface';
+    const inlinedHtml = await inlineLocalImages(rawHtml, tab.path);
+
+    // Reuse a persistent print-only surface (display:none on screen, display:block in @media print)
+    // so macOS native print sheet always has rendered content without timer race conditions.
+    let surface = document.getElementById('wisp-print-surface') as HTMLDivElement | null;
+    if (!surface) {
+      surface = document.createElement('div');
+      surface.id = 'wisp-print-surface';
+      surface.className = 'wisp-print-surface';
+      document.body.appendChild(surface);
+    }
+    surface.innerHTML = '';
+
     const article = document.createElement('article');
     article.className = 'wisp-prose';
     article.style.fontSize = `${Math.round(fontSize + 1)}px`;
-    article.innerHTML = rawHtml;
+    article.innerHTML = inlinedHtml;
     surface.appendChild(article);
-    document.body.appendChild(surface);
-    document.body.classList.add('wisp-printing-pdf');
 
-    const cleanup = () => {
-      document.body.classList.remove('wisp-printing-pdf');
-      surface.remove();
-      window.removeEventListener('afterprint', cleanup);
-    };
-    window.addEventListener('afterprint', cleanup);
-
+    await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    window.print();
-    // Safety cleanup for webviews that don't always fire afterprint
-    setTimeout(cleanup, 1500);
+
+    // Use native Tauri WebviewWindow::print() on macOS WKWebView (window.print() is a no-op in WKWebView)
+    await printCurrentWindow();
     return true;
   }
 
@@ -176,39 +183,64 @@ export async function exportMarkdown(
     return true;
   }
 
-  // Long PNG export (2x Retina)
+  // Long PNG export (2x Retina) — WebKit/WKWebView safe!
   const savePath = await saveExportDialog(`${title}.png`, 'png');
   if (!savePath) return false;
 
   const inlinedHtml = await inlineLocalImages(rawHtml, tab.path);
+  const rootStyle = getComputedStyle(document.documentElement);
+  const bgColor = rootStyle.getPropertyValue('--bg-canvas').trim() || '#FAF9F5';
+  const textColor = rootStyle.getPropertyValue('--text-primary').trim() || '#2B2A28';
 
-  const stage = document.createElement('div');
-  stage.style.position = 'fixed';
-  stage.style.left = '-99999px';
-  stage.style.top = '0';
-  stage.style.width = '820px';
-  stage.style.padding = '52px 60px 64px';
-  stage.style.backgroundColor = getComputedStyle(document.documentElement)
-    .getPropertyValue('--bg-canvas')
-    .trim() || '#FAF9F5';
-  stage.style.color = getComputedStyle(document.documentElement)
-    .getPropertyValue('--text-primary')
-    .trim() || '#2B2A28';
+  // Mount inside an in-viewport background host behind #root (z-index: 0 < #root z-index: 1)
+  // so WebKit paints it eagerly while keeping it hidden from the user, and NEVER capture the fixed host itself!
+  const host = document.createElement('div');
+  host.style.position = 'fixed';
+  host.style.left = '0';
+  host.style.top = '0';
+  host.style.width = '820px';
+  host.style.zIndex = '0';
+  host.style.pointerEvents = 'none';
+  host.style.overflow = 'visible';
+
+  const card = document.createElement('div');
+  card.style.position = 'relative';
+  card.style.width = '820px';
+  card.style.padding = '52px 60px 64px';
+  card.style.boxSizing = 'border-box';
+  card.style.backgroundColor = bgColor;
+  card.style.color = textColor;
 
   const article = document.createElement('article');
   article.className = 'wisp-prose';
   article.style.fontSize = `${Math.round(fontSize + 1)}px`;
   article.innerHTML = inlinedHtml;
-
-  // Hide copy buttons in PNG capture
   article.querySelectorAll('.wisp-code-copy').forEach((el) => el.remove());
 
-  stage.appendChild(article);
-  document.body.appendChild(stage);
+  // Normalize checkboxes into static styled spans for crisp SVG foreignObject capture in WebKit
+  article.querySelectorAll<HTMLInputElement>('input.task-list-item-checkbox').forEach((cb) => {
+    const box = document.createElement('span');
+    const checked = cb.checked || cb.hasAttribute('checked');
+    const onBg = rootStyle.getPropertyValue('--switch-on-bg').trim() || '#2B2A28';
+    const onThumb = rootStyle.getPropertyValue('--switch-on-thumb').trim() || '#FAF9F5';
+    const borderSubtle = rootStyle.getPropertyValue('--border-subtle').trim() || '#DAD5C9';
+    box.style.cssText =
+      `position:absolute;left:0;top:0.34em;width:15px;height:15px;border-radius:4px;` +
+      `display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;` +
+      `line-height:1;box-sizing:border-box;` +
+      (checked
+        ? `background:${onBg};color:${onThumb};border:1.5px solid ${onBg};`
+        : `background:${bgColor};color:transparent;border:1.5px solid ${borderSubtle};`);
+    box.textContent = checked ? '✓' : '';
+    cb.replaceWith(box);
+  });
+
+  card.appendChild(article);
+  host.appendChild(card);
+  document.body.appendChild(host);
 
   try {
-    // Wait for images & fonts to settle
-    const imgs = Array.from(stage.querySelectorAll('img'));
+    const imgs = Array.from(card.querySelectorAll('img'));
     await Promise.all(
       imgs.map(
         (img) =>
@@ -220,11 +252,25 @@ export async function exportMarkdown(
       )
     );
     await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
-    const blob = await toBlob(stage, {
-      pixelRatio: 2,
-      cacheBust: true,
-      backgroundColor: stage.style.backgroundColor,
+    const measuredHeight = Math.ceil(card.getBoundingClientRect().height);
+    card.style.height = `${measuredHeight}px`;
+
+    // Warm-up + actual capture handles Safari/WebKit async foreignObject font painting reliably
+    await domToBlob(card, {
+      scale: 2,
+      width: 820,
+      height: measuredHeight,
+      backgroundColor: bgColor,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 120));
+
+    const blob = await domToBlob(card, {
+      scale: 2,
+      width: 820,
+      height: measuredHeight,
+      backgroundColor: bgColor,
     });
     if (!blob) {
       throw new Error('Failed to render PNG blob');
@@ -234,6 +280,6 @@ export async function exportMarkdown(
     await writeBinaryFile(savePath, Array.from(new Uint8Array(arrayBuffer)));
     return true;
   } finally {
-    stage.remove();
+    host.remove();
   }
 }

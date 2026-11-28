@@ -57,8 +57,8 @@
   curl -fsSL https://tbtparent.me/wisp/install.sh | bash
   ```
 - **手动下载 DMG**：
-  - Apple Silicon (M 芯片)：[Wisp_0.1.1_aarch64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.1/Wisp_0.1.1_aarch64.dmg)
-  - Intel 芯片：[Wisp_0.1.1_x64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.1/Wisp_0.1.1_x64.dmg)
+  - Apple Silicon (M 芯片)：[Wisp_0.1.2_aarch64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.2/Wisp_0.1.2_aarch64.dmg)
+  - Intel 芯片：[Wisp_0.1.2_x64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.2/Wisp_0.1.2_x64.dmg)
 
 > 若手动通过浏览器下载 DMG 并拖入「应用程序」，macOS 15+ 可能会提示“已损坏”且隐私与安全性中不显示“仍要打开”，在终端执行一次 `xattr -cr /Applications/Wisp.app` 即可永久解除隔离标记。
 

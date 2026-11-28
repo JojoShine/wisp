@@ -1,6 +1,6 @@
 (function () {
   const OSS_BASE = 'https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp';
-  const FALLBACK_VERSION = '0.1.1';
+  const FALLBACK_VERSION = '0.1.2';
 
   const I18N = {
     zh: {

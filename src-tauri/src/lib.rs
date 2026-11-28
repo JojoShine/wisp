@@ -541,6 +541,11 @@ fn set_menu_locale(app: AppHandle, locale: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn print_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.print().map_err(|e| format!("Failed to open print dialog: {e}"))
+}
+
+#[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err("Only http/https URLs are supported".to_string());
@@ -790,6 +795,7 @@ pub fn run() {
             take_pending_opened_paths,
             save_clipboard_image,
             open_external_url,
+            print_window,
             set_menu_locale,
         ])
         .build(tauri::generate_context!())

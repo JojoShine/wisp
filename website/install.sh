@@ -15,7 +15,7 @@ fi
 
 OSS_BASE="https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp"
 MANIFEST_URL="https://tbtparent.me/wisp/latest.json"
-FALLBACK_VERSION="0.1.1"
+FALLBACK_VERSION="0.1.2"
 
 VERSION="$(curl -fsSL "$MANIFEST_URL" 2>/dev/null | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)"
 if [ -z "$VERSION" ]; then
