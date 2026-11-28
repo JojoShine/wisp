@@ -11,6 +11,7 @@ import type {
 import {
   computeTextStats,
   detectFileType,
+  getDirName,
   getFileName,
   getLanguageOption,
 } from '../utils/fileTypes';
@@ -153,6 +154,8 @@ interface WispState {
   openFilePrompt: () => Promise<void>;
   openFolderFromDisk: (folderPath: string) => Promise<void>;
   openFolderPrompt: () => Promise<void>;
+  openActiveFileFolder: () => Promise<void>;
+  closeFolder: () => void;
   refreshFolderTree: () => Promise<void>;
   closeTab: (id: string) => Promise<void>;
   saveTab: (id?: string, forceDialog?: boolean) => Promise<boolean>;
@@ -359,6 +362,21 @@ export const useWispStore = create<WispState>((set, get) => ({
     const folder = await openFolderDialog();
     if (!folder) return;
     await get().openFolderFromDisk(folder);
+  },
+
+  openActiveFileFolder: async () => {
+    const { tabs, activeTabId } = get();
+    const activeTab = tabs.find((t) => t.id === activeTabId);
+    const dir = getDirName(activeTab?.path ?? null);
+    if (!dir) return;
+    await get().openFolderFromDisk(dir);
+  },
+
+  closeFolder: () => {
+    set({
+      folderRoot: null,
+      fileTree: [],
+    });
   },
 
   refreshFolderTree: async () => {

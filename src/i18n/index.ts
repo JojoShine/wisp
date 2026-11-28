@@ -22,9 +22,11 @@ export interface Translations {
   sidebarSearch: string;
   refreshFolder: string;
   switchFolder: string;
+  closeFolder: string;
   emptyFolder: string;
   noFolderHint: string;
   openFolder: string;
+  openCurrentFileFolder: string;
   plainTextNoOutline: string;
   noHeadings: string;
   lineTooltip: (line: number, text: string) => string;
@@ -131,9 +133,11 @@ const zh: Translations = {
   sidebarSearch: '搜索',
   refreshFolder: '刷新目录',
   switchFolder: '切换文件夹 (⌘⇧O)',
+  closeFolder: '关闭文件夹',
   emptyFolder: '文件夹为空',
   noFolderHint: '尚未打开文件夹，可直接拖入目录或点击下方按钮浏览本地文件。',
   openFolder: '打开文件夹',
+  openCurrentFileFolder: '打开当前文件所在目录',
   plainTextNoOutline: '当前为纯文本模式，无大纲结构',
   noHeadings: '暂无 Markdown 标题',
   lineTooltip: (line, text) => `第 ${line} 行：${text}`,
@@ -235,9 +239,11 @@ const en: Translations = {
   sidebarSearch: 'Search',
   refreshFolder: 'Refresh Folder',
   switchFolder: 'Switch Folder (⌘⇧O)',
+  closeFolder: 'Close Folder',
   emptyFolder: 'Folder is empty',
   noFolderHint: 'No folder open yet. Drop a folder here or browse local files below.',
   openFolder: 'Open Folder',
+  openCurrentFileFolder: 'Open Current File Folder',
   plainTextNoOutline: 'No outline in Plain Text mode',
   noHeadings: 'No Markdown headings yet',
   lineTooltip: (line, text) => `Line ${line}: ${text}`,

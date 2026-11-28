@@ -157,6 +157,9 @@ export const App: React.FC = () => {
         case 'open-folder':
           void store.openFolderPrompt();
           break;
+        case 'close-folder':
+          store.closeFolder();
+          break;
         case 'save-file':
           void store.saveTab(undefined, false);
           break;

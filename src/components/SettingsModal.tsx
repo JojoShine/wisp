@@ -20,7 +20,7 @@ import {
   relaunchApp,
 } from '../utils/tauriBridge';
 
-const APP_VERSION = '0.1.2';
+const APP_VERSION = '0.1.3';
 
 const FONT_OPTIONS = [
   {
@@ -634,122 +634,179 @@ export const SettingsModal: React.FC = () => {
 
           <hr style={{ border: 'none', borderTop: '1px solid var(--border-hairline)' }} />
 
-          {/* Section 5: Version & Updates (Aliyun OSS + Tauri Updater) */}
+          {/* Section 5: Version & Updates (Unified Refined Card) */}
           <section className="space-y-2.5">
             <h3 className="text-[11.5px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
               {t.sectionUpdates}
             </h3>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div style={{ color: 'var(--text-primary)' }}>
-                  {t.currentVersion} <span style={{ color: 'var(--text-muted)' }}>v{APP_VERSION}</span>
+
+            <div
+              className="rounded-[10px] overflow-hidden"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                border: '1px solid var(--border-hairline)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-3 px-3.5 py-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 text-[13px] leading-none">
+                    <span className="font-medium" style={{ color: 'var(--text-primary)' }}>
+                      {t.currentVersion}
+                    </span>
+                    <span
+                      className="inline-flex items-center rounded-[5px] px-1.5 py-0.5 text-[11.5px] font-mono"
+                      style={{
+                        backgroundColor: 'var(--bg-hover)',
+                        color: 'var(--text-secondary)',
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      v{APP_VERSION}
+                    </span>
+
+                    {updateStatus.kind === 'available' && (
+                      <>
+                        <span className="text-[12px]" style={{ color: 'var(--text-muted)' }}>
+                          →
+                        </span>
+                        <span
+                          className="inline-flex items-center gap-1.5 rounded-[5px] px-1.5 py-0.5 text-[11.5px] font-mono font-medium"
+                          style={{
+                            backgroundColor: 'var(--bg-active-item)',
+                            color: 'var(--text-primary)',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          <span
+                            className="rounded-full shrink-0"
+                            style={{
+                              width: 5.5,
+                              height: 5.5,
+                              backgroundColor: 'var(--dirty-dot)',
+                            }}
+                          />
+                          v{updateStatus.update.version}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {updateStatus.kind === 'up-to-date' && (
+                    <div className="text-[12px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                      {t.upToDate}
+                    </div>
+                  )}
+                  {updateStatus.kind === 'available' && (
+                    <div className="text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                      {t.updateAvailable(updateStatus.update.version)}
+                    </div>
+                  )}
+                  {updateStatus.kind === 'downloading' && (
+                    <div className="text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                      {t.downloadingUpdate(updateStatus.percent)}
+                    </div>
+                  )}
+                  {updateStatus.kind === 'installing' && (
+                    <div className="text-[12px] leading-snug" style={{ color: 'var(--text-secondary)' }}>
+                      {t.installingUpdate}
+                    </div>
+                  )}
+                  {updateStatus.kind === 'error' && (
+                    <div className="text-[12px] leading-snug" style={{ color: 'var(--text-muted)' }}>
+                      {updateStatus.detail}
+                    </div>
+                  )}
                 </div>
-                {updateStatus.kind === 'up-to-date' && (
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {t.upToDate}
-                  </div>
-                )}
-                {updateStatus.kind === 'available' && (
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-primary)' }}>
-                    {t.updateAvailable(updateStatus.update.version)}
-                  </div>
-                )}
-                {updateStatus.kind === 'downloading' && (
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                    {t.downloadingUpdate(updateStatus.percent)}
-                  </div>
-                )}
-                {updateStatus.kind === 'installing' && (
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                    {t.installingUpdate}
-                  </div>
-                )}
-                {updateStatus.kind === 'error' && (
-                  <div className="text-[11.5px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                    {updateStatus.detail}
-                  </div>
+
+                {updateStatus.kind === 'available' ? (
+                  <button
+                    type="button"
+                    onClick={() => void handleInstallUpdate(updateStatus.update)}
+                    className="inline-flex items-center gap-1.5 px-3 rounded-[7px] text-[12px] font-medium cursor-pointer transition-opacity shrink-0"
+                    style={{
+                      height: 30,
+                      backgroundColor: 'var(--switch-on-bg)',
+                      color: 'var(--switch-on-thumb)',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.opacity = '0.9';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.opacity = '1';
+                    }}
+                  >
+                    <Download size={12.5} strokeWidth={1.9} />
+                    <span>{t.downloadAndInstall}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={
+                      updateStatus.kind === 'checking' ||
+                      updateStatus.kind === 'downloading' ||
+                      updateStatus.kind === 'installing'
+                    }
+                    onClick={() => void handleCheckUpdates()}
+                    className="inline-flex items-center gap-1.5 px-3 rounded-[7px] text-[12px] cursor-pointer transition-colors shrink-0"
+                    style={{
+                      height: 30,
+                      backgroundColor: 'var(--bg-elevated)',
+                      color: 'var(--text-primary)',
+                      border: '1px solid var(--border-subtle)',
+                      opacity:
+                        updateStatus.kind === 'checking' || updateStatus.kind === 'downloading'
+                          ? 0.6
+                          : 1,
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'var(--bg-elevated)';
+                    }}
+                  >
+                    <RefreshCw
+                      size={12}
+                      className={updateStatus.kind === 'checking' ? 'animate-spin' : ''}
+                    />
+                    <span>
+                      {updateStatus.kind === 'checking' ? t.checkingUpdates : t.checkUpdates}
+                    </span>
+                  </button>
                 )}
               </div>
 
-              {updateStatus.kind === 'available' ? (
-                <button
-                  type="button"
-                  onClick={() => void handleInstallUpdate(updateStatus.update)}
-                  className="inline-flex items-center gap-1.5 px-3 rounded-[7px] text-[12px] font-medium cursor-pointer transition-colors shrink-0"
+              {updateStatus.kind === 'available' && updateStatus.update.body && (
+                <div
+                  className="px-3.5 py-2.5 text-[12px] whitespace-pre-wrap leading-relaxed"
                   style={{
-                    height: 28,
-                    backgroundColor: 'var(--switch-on-bg)',
-                    color: 'var(--switch-on-thumb)',
+                    borderTop: '1px solid var(--border-hairline)',
+                    color: 'var(--text-muted)',
                   }}
                 >
-                  <Download size={12.5} />
-                  <span>{t.downloadAndInstall}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={
-                    updateStatus.kind === 'checking' ||
-                    updateStatus.kind === 'downloading' ||
-                    updateStatus.kind === 'installing'
-                  }
-                  onClick={() => void handleCheckUpdates()}
-                  className="inline-flex items-center gap-1.5 px-3 rounded-[7px] text-[12px] cursor-pointer transition-colors shrink-0"
-                  style={{
-                    height: 28,
-                    backgroundColor: 'var(--bg-canvas)',
-                    color: 'var(--text-primary)',
-                    border: '1px solid var(--border-subtle)',
-                    opacity:
-                      updateStatus.kind === 'checking' || updateStatus.kind === 'downloading'
-                        ? 0.6
-                        : 1,
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = 'var(--bg-canvas)';
-                  }}
+                  {updateStatus.update.body}
+                </div>
+              )}
+
+              {updateStatus.kind === 'downloading' && (
+                <div
+                  className="px-3.5 pb-3"
                 >
-                  <RefreshCw
-                    size={12}
-                    className={updateStatus.kind === 'checking' ? 'animate-spin' : ''}
-                  />
-                  <span>
-                    {updateStatus.kind === 'checking' ? t.checkingUpdates : t.checkUpdates}
-                  </span>
-                </button>
+                  <div
+                    className="w-full h-1.5 rounded-full overflow-hidden"
+                    style={{ backgroundColor: 'var(--bg-pill-track)' }}
+                  >
+                    <div
+                      className="h-full transition-all duration-150"
+                      style={{
+                        width: `${updateStatus.percent}%`,
+                        backgroundColor: 'var(--switch-on-bg)',
+                      }}
+                    />
+                  </div>
+                </div>
               )}
             </div>
-
-            {updateStatus.kind === 'available' && updateStatus.update.body && (
-              <div
-                className="rounded-[7px] px-3 py-2 text-[11.5px] whitespace-pre-wrap leading-relaxed"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  border: '1px solid var(--border-hairline)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                {updateStatus.update.body}
-              </div>
-            )}
-
-            {updateStatus.kind === 'downloading' && (
-              <div
-                className="w-full h-1.5 rounded-full overflow-hidden"
-                style={{ backgroundColor: 'var(--bg-pill-track)' }}
-              >
-                <div
-                  className="h-full transition-all duration-150"
-                  style={{
-                    width: `${updateStatus.percent}%`,
-                    backgroundColor: 'var(--switch-on-bg)',
-                  }}
-                />
-              </div>
-            )}
           </section>
         </div>
 

@@ -11,6 +11,7 @@ import {
   Regex,
   Search,
   WholeWord,
+  X,
 } from 'lucide-react';
 import { getTranslations } from '../i18n';
 import { useWispStore } from '../store/useWispStore';
@@ -127,6 +128,8 @@ export const Sidebar: React.FC = () => {
   const setSidebarTab = useWispStore((s) => s.setSidebarTab);
   const setSidebarWidth = useWispStore((s) => s.setSidebarWidth);
   const openFolderPrompt = useWispStore((s) => s.openFolderPrompt);
+  const openActiveFileFolder = useWispStore((s) => s.openActiveFileFolder);
+  const closeFolder = useWispStore((s) => s.closeFolder);
   const refreshFolderTree = useWispStore((s) => s.refreshFolderTree);
   const openFileFromDisk = useWispStore((s) => s.openFileFromDisk);
   const openFileAndJumpToLine = useWispStore((s) => s.openFileAndJumpToLine);
@@ -321,6 +324,22 @@ export const Sidebar: React.FC = () => {
                   >
                     <FolderOpen size={12.5} />
                   </button>
+                  <button
+                    type="button"
+                    onClick={closeFolder}
+                    title={t.closeFolder}
+                    aria-label={t.closeFolder}
+                    className="flex items-center justify-center rounded-[4px] p-1 cursor-pointer"
+                    style={{ color: 'var(--icon-muted)' }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.color = 'var(--icon-active)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.color = 'var(--icon-muted)';
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
                 </div>
               </div>
 
@@ -345,14 +364,27 @@ export const Sidebar: React.FC = () => {
               </div>
             </>
           ) : (
-            <div className="flex flex-col items-center justify-center flex-1 px-5 text-center gap-3">
+            <div className="flex flex-col items-center justify-center flex-1 px-5 text-center gap-2.5">
               <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
                 {t.noFolderHint}
               </p>
+              {activeTab?.path && (
+                <button
+                  type="button"
+                  onClick={() => void openActiveFileFolder()}
+                  className="w-full max-w-[184px] px-3 py-1.5 rounded-[7px] text-[12px] font-medium cursor-pointer transition-opacity"
+                  style={{
+                    backgroundColor: 'var(--switch-on-bg)',
+                    color: 'var(--switch-on-thumb)',
+                  }}
+                >
+                  {t.openCurrentFileFolder}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => void openFolderPrompt()}
-                className="px-3 py-1.5 rounded-[7px] text-[12.5px] font-medium cursor-pointer transition-colors"
+                className="w-full max-w-[184px] px-3 py-1.5 rounded-[7px] text-[12px] font-medium cursor-pointer transition-colors"
                 style={{
                   backgroundColor: 'var(--bg-elevated)',
                   color: 'var(--text-primary)',

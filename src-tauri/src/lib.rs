@@ -10,6 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_window_state::StateFlags;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -601,6 +602,9 @@ fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::M
         .id("open-folder")
         .accelerator("CmdOrCtrl+Shift+O")
         .build(app)?;
+    let close_folder_item = MenuItemBuilder::new(if zh { "关闭文件夹" } else { "Close Folder" })
+        .id("close-folder")
+        .build(app)?;
     let save_item = MenuItemBuilder::new(if zh { "保存" } else { "Save" })
         .id("save-file")
         .accelerator("CmdOrCtrl+S")
@@ -695,6 +699,7 @@ fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::M
         .item(&new_md_tab_item)
         .item(&open_file_item)
         .item(&open_folder_item)
+        .item(&close_folder_item)
         .separator()
         .item(&save_item)
         .item(&save_as_item)
@@ -755,7 +760,11 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::all().difference(StateFlags::VISIBLE))
+                .build(),
+        )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .manage(PendingOpenedPaths(Mutex::new(Vec::new())))
@@ -779,6 +788,15 @@ pub fn run() {
                     pending.extend(args);
                 }
             }
+
+            // Safety fallback: guarantee the window becomes visible even if frontend init lags
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(650));
+                if let Some(window) = handle.get_webview_window("main") {
+                    let _ = window.show();
+                }
+            });
 
             Ok(())
         })
