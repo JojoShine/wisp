@@ -238,13 +238,17 @@
     });
   }
 
-  // Dynamically hydrate latest version from CORS-friendly GitHub Releases API while serving fast Aliyun OSS DMG links
-  fetch('https://api.github.com/repos/JojoShine/wisp/releases/latest')
+  // Dynamically hydrate latest version from same-origin /wisp/latest.json (proxied to Aliyun OSS)
+  fetch('./latest.json', { cache: 'no-cache' })
     .then((res) => (res.ok ? res.json() : null))
     .then((data) => {
-      if (data && data.tag_name) {
-        applyVersion(data.tag_name);
+      if (data && data.version) {
+        applyVersion(data.version);
+        return;
       }
+      return fetch('https://api.github.com/repos/JojoShine/wisp/releases/latest')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((gh) => applyVersion(gh && gh.tag_name ? gh.tag_name : FALLBACK_VERSION));
     })
     .catch(() => {
       applyVersion(FALLBACK_VERSION);
