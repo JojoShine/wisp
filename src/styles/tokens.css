@@ -9,8 +9,19 @@
   --bg-code: #F2EFE8;
   --bg-hover: #EAE7DF;
   --bg-active-item: #E4E0D6;
-  --bg-pill-track: rgba(43, 42, 40, 0.055);
+  --bg-pill-track: rgba(43, 42, 40, 0.065);
   --bg-pill-active: #FDFCF9;
+  --border-pill-active: rgba(43, 42, 40, 0.08);
+  --shadow-pill-active: 0 1px 2px rgba(43, 42, 40, 0.09);
+  --switch-on-bg: #2B2A28;
+  --switch-on-thumb: #FAF9F5;
+  --switch-off-bg: #DEDAD0;
+  --switch-off-thumb: #FAF9F5;
+  --switch-off-border: rgba(43, 42, 40, 0.08);
+  --icon-active: #2B2A28;
+  --icon-hover: #2B2A28;
+  --icon-muted: #8A857C;
+  --link-footer-hover: #2B2A28;
   --border-hairline: #E6E2D9;
   --border-subtle: #DAD5C9;
   --text-primary: #2B2A28;
@@ -52,8 +63,19 @@
   --bg-code: #262523;
   --bg-hover: #2A2926;
   --bg-active-item: #32312D;
-  --bg-pill-track: rgba(228, 226, 218, 0.07);
-  --bg-pill-active: #2E2D2A;
+  --bg-pill-track: rgba(0, 0, 0, 0.36);
+  --bg-pill-active: #3B3A36;
+  --border-pill-active: rgba(255, 255, 255, 0.11);
+  --shadow-pill-active: 0 1px 3px rgba(0, 0, 0, 0.42);
+  --switch-on-bg: #E4E2DA;
+  --switch-on-thumb: #1E1E1C;
+  --switch-off-bg: #32312D;
+  --switch-off-thumb: #8E8A82;
+  --switch-off-border: rgba(255, 255, 255, 0.08);
+  --icon-active: #EAE8E0;
+  --icon-hover: #D4D1C7;
+  --icon-muted: #7E7A72;
+  --link-footer-hover: #E4E2DA;
   --border-hairline: #2D2C29;
   --border-subtle: #3B3935;
   --text-primary: #E4E2DA;
@@ -327,12 +349,12 @@ body,
 }
 
 .wisp-prose input.task-list-item-checkbox:hover {
-  border-color: var(--accent);
+  border-color: var(--text-secondary);
 }
 
 .wisp-prose input.task-list-item-checkbox:checked {
-  background-color: var(--accent);
-  border-color: var(--accent);
+  background-color: var(--switch-on-bg);
+  border-color: var(--switch-on-bg);
 }
 
 .wisp-prose input.task-list-item-checkbox:checked::after {
@@ -342,7 +364,7 @@ body,
   top: 1px;
   width: 4.5px;
   height: 8.5px;
-  border: solid #FAF9F5;
+  border: solid var(--switch-on-thumb);
   border-width: 0 1.8px 1.8px 0;
   transform: rotate(42deg);
 }
@@ -494,4 +516,76 @@ body,
 .hljs-punctuation,
 .hljs-operator {
   color: var(--syn-meta);
+}
+
+/* =========================================================
+ * Print / Native macOS PDF Export Stylesheet
+ * ========================================================= */
+.wisp-print-surface {
+  display: none;
+}
+
+@media print {
+  @page {
+    margin: 18mm 16mm;
+  }
+
+  html,
+  body,
+  #root {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #2b2a28 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.wisp-printing-pdf #root {
+    display: none !important;
+  }
+
+  body.wisp-printing-pdf .wisp-print-surface {
+    display: block !important;
+    --bg-canvas: #ffffff;
+    --bg-code: #f4f2ec;
+    --border-hairline: #e5e1d8;
+    --border-subtle: #d6d1c6;
+    --text-primary: #2b2a28;
+    --text-secondary: #5e5b54;
+    --text-muted: #8a857c;
+    --accent: #4b6e8c;
+    --switch-on-bg: #2b2a28;
+    --switch-on-thumb: #ffffff;
+    --syn-heading: #3d5e7a;
+    --syn-meta: #9c968a;
+    --syn-string: #4f7659;
+    --syn-number: #9e6338;
+    --syn-keyword: #3d5e7a;
+    --syn-comment: #959086;
+    --syn-type: #7a5478;
+    background: #ffffff !important;
+    color: #2b2a28 !important;
+  }
+
+  .wisp-print-surface .wisp-code-copy {
+    display: none !important;
+  }
+
+  .wisp-print-surface pre,
+  .wisp-print-surface blockquote,
+  .wisp-print-surface table,
+  .wisp-print-surface img,
+  .wisp-print-surface .wisp-math-block {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .wisp-print-surface h1,
+  .wisp-print-surface h2,
+  .wisp-print-surface h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
 }

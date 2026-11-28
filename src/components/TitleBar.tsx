@@ -1,25 +1,65 @@
-import React from 'react';
-import { Columns2, Eye, PanelLeft, PenLine, Plus, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Columns2,
+  Eye,
+  FileCode,
+  FileImage,
+  FileText,
+  PanelLeft,
+  PenLine,
+  Plus,
+  Share,
+  X,
+} from 'lucide-react';
+import { getTranslations } from '../i18n';
 import { useWispStore } from '../store/useWispStore';
-import type { MarkdownViewMode } from '../types';
+import type { ExportFormat, MarkdownViewMode } from '../types';
 
-const VIEW_MODES: { mode: MarkdownViewMode; label: string; shortcut: string; Icon: typeof PenLine }[] = [
-  { mode: 'edit', label: '源码编辑', shortcut: '⌘1', Icon: PenLine },
-  { mode: 'split', label: '分屏同步', shortcut: '⌘2', Icon: Columns2 },
-  { mode: 'preview', label: '纯阅读', shortcut: '⌘3', Icon: Eye },
-];
+interface TitleBarProps {
+  onExportMarkdown: (format: ExportFormat) => void;
+  exporting: boolean;
+}
 
-export const TitleBar: React.FC = () => {
+export const TitleBar: React.FC<TitleBarProps> = ({ onExportMarkdown, exporting }) => {
   const tabs = useWispStore((s) => s.tabs);
   const activeTabId = useWispStore((s) => s.activeTabId);
   const sidebarOpen = useWispStore((s) => s.sidebarOpen);
+  const locale = useWispStore((s) => s.settings.locale);
   const setActiveTab = useWispStore((s) => s.setActiveTab);
   const closeTab = useWispStore((s) => s.closeTab);
   const createNewTab = useWispStore((s) => s.createNewTab);
   const toggleSidebar = useWispStore((s) => s.toggleSidebar);
   const setTabViewMode = useWispStore((s) => s.setTabViewMode);
 
-  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+  const t = getTranslations(locale);
+  const activeTab = tabs.find((tItem) => tItem.id === activeTabId) ?? tabs[0];
+
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const exportRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExportMenuOpen(false);
+    };
+    window.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [exportMenuOpen]);
+
+  const viewModes: { mode: MarkdownViewMode; label: string; shortcut: string; Icon: typeof PenLine }[] = [
+    { mode: 'edit', label: t.viewEdit, shortcut: '⌘1', Icon: PenLine },
+    { mode: 'split', label: t.viewSplit, shortcut: '⌘2', Icon: Columns2 },
+    { mode: 'preview', label: t.viewPreview, shortcut: '⌘3', Icon: Eye },
+  ];
 
   return (
     <header
@@ -40,19 +80,21 @@ export const TitleBar: React.FC = () => {
         <button
           type="button"
           onClick={toggleSidebar}
-          title="切换侧边栏 (⌘⇧L)"
-          aria-label="切换侧边栏"
+          title={t.toggleSidebar}
+          aria-label={t.toggleSidebar}
           className="flex items-center justify-center rounded-[6px] transition-colors cursor-pointer"
           style={{
             width: 28,
             height: 28,
-            color: sidebarOpen ? 'var(--accent)' : 'var(--text-secondary)',
+            color: sidebarOpen ? 'var(--icon-active)' : 'var(--icon-muted)',
             backgroundColor: sidebarOpen ? 'var(--bg-hover)' : 'transparent',
           }}
           onMouseEnter={(e) => {
+            e.currentTarget.style.color = 'var(--icon-active)';
             if (!sidebarOpen) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
           }}
           onMouseLeave={(e) => {
+            e.currentTarget.style.color = sidebarOpen ? 'var(--icon-active)' : 'var(--icon-muted)';
             if (!sidebarOpen) e.currentTarget.style.backgroundColor = 'transparent';
           }}
         >
@@ -115,7 +157,7 @@ export const TitleBar: React.FC = () => {
                   e.stopPropagation();
                   void closeTab(tab.id);
                 }}
-                aria-label={`关闭 ${tab.title}`}
+                aria-label={t.closeTab(tab.title)}
                 className="relative flex items-center justify-center rounded-[4px] shrink-0 cursor-pointer"
                 style={{ width: 18, height: 18 }}
               >
@@ -162,22 +204,22 @@ export const TitleBar: React.FC = () => {
         <div className="flex items-center self-center pl-1 pr-2 shrink-0" data-tauri-drag-region>
           <button
             type="button"
-            onClick={() => createNewTab(false)}
-            title="新建标签页 (⌘N)"
-            aria-label="新建标签页"
+            onClick={() => createNewTab()}
+            title={t.newTabTitle}
+            aria-label={t.newTabTitle}
             className="flex items-center justify-center rounded-[6px] transition-colors cursor-pointer"
             style={{
               width: 26,
               height: 26,
-              color: 'var(--text-muted)',
+              color: 'var(--icon-muted)',
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
-              e.currentTarget.style.color = 'var(--text-primary)';
+              e.currentTarget.style.color = 'var(--icon-active)';
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.backgroundColor = 'transparent';
-              e.currentTarget.style.color = 'var(--text-muted)';
+              e.currentTarget.style.color = 'var(--icon-muted)';
             }}
           >
             <Plus size={14} strokeWidth={1.8} />
@@ -188,18 +230,95 @@ export const TitleBar: React.FC = () => {
         <div className="flex-1 min-w-[24px] h-full" data-tauri-drag-region />
       </div>
 
-      {/* Right Context-Aware Markdown View Switcher (Hidden in Plain Text Mode) */}
+      {/* Right Context-Aware Markdown Controls (Hidden in Plain Text Mode) */}
       {activeTab?.isMarkdown ? (
-        <div className="flex items-center h-full pr-3 pl-2 shrink-0" data-tauri-drag-region>
+        <div className="flex items-center gap-1.5 h-full pr-3 pl-2 shrink-0" data-tauri-drag-region>
+          {/* Minimal Export Menu */}
+          <div ref={exportRef} className="relative">
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => setExportMenuOpen((v) => !v)}
+              title={t.exportTitle}
+              aria-label={t.exportTitle}
+              className="flex items-center justify-center rounded-[6px] transition-colors cursor-pointer"
+              style={{
+                width: 26,
+                height: 26,
+                color: exportMenuOpen ? 'var(--icon-active)' : 'var(--icon-muted)',
+                backgroundColor: exportMenuOpen ? 'var(--bg-hover)' : 'transparent',
+                opacity: exporting ? 0.5 : 1,
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.color = 'var(--icon-active)';
+                if (!exportMenuOpen) e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.color = exportMenuOpen ? 'var(--icon-active)' : 'var(--icon-muted)';
+                if (!exportMenuOpen) e.currentTarget.style.backgroundColor = 'transparent';
+              }}
+            >
+              <Share size={13.5} strokeWidth={1.75} />
+            </button>
+
+            {exportMenuOpen && (
+              <div
+                className="absolute right-0 mt-1.5 z-50 py-1 overflow-hidden"
+                style={{
+                  width: 196,
+                  borderRadius: 9,
+                  backgroundColor: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                  boxShadow: 'var(--shadow-floating)',
+                }}
+              >
+                <div
+                  className="px-3 py-1 text-[10.5px] font-medium uppercase tracking-wider"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {t.exportTitle}
+                </div>
+                {(
+                  [
+                    { format: 'pdf', label: t.exportPdf, Icon: FileText },
+                    { format: 'html', label: t.exportHtml, Icon: FileCode },
+                    { format: 'png', label: t.exportPng, Icon: FileImage },
+                  ] as const
+                ).map(({ format, label, Icon }) => (
+                  <button
+                    key={format}
+                    type="button"
+                    onClick={() => {
+                      setExportMenuOpen(false);
+                      onExportMarkdown(format);
+                    }}
+                    className="w-full flex items-center gap-2 px-3 text-left text-[12.5px] transition-colors cursor-pointer"
+                    style={{ height: 30, color: 'var(--text-primary)' }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.backgroundColor = 'transparent';
+                    }}
+                  >
+                    <Icon size={13.5} strokeWidth={1.7} style={{ color: 'var(--icon-muted)' }} />
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 3-Segment View Mode Switcher (Monochrome) */}
           <div
-            className="flex items-center rounded-[7px] p-[2px]"
+            className="flex items-center rounded-[7px] p-[2px] gap-[1px]"
             style={{
               height: 26,
               backgroundColor: 'var(--bg-pill-track)',
               border: '1px solid var(--border-hairline)',
             }}
           >
-            {VIEW_MODES.map(({ mode, label, shortcut, Icon }) => {
+            {viewModes.map(({ mode, label, shortcut, Icon }) => {
               const selected = activeTab.viewMode === mode;
               return (
                 <button
@@ -213,8 +332,17 @@ export const TitleBar: React.FC = () => {
                     width: 26,
                     height: 20,
                     backgroundColor: selected ? 'var(--bg-pill-active)' : 'transparent',
-                    color: selected ? 'var(--accent)' : 'var(--text-muted)',
-                    boxShadow: selected ? '0 1px 2px rgba(0, 0, 0, 0.08)' : 'none',
+                    color: selected ? 'var(--icon-active)' : 'var(--icon-muted)',
+                    border: selected
+                      ? '1px solid var(--border-pill-active)'
+                      : '1px solid transparent',
+                    boxShadow: selected ? 'var(--shadow-pill-active)' : 'none',
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!selected) e.currentTarget.style.color = 'var(--icon-hover)';
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!selected) e.currentTarget.style.color = 'var(--icon-muted)';
                   }}
                 >
                   <Icon size={13.5} strokeWidth={1.8} />

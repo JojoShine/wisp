@@ -8,6 +8,7 @@ import {
   FolderOpen,
   RefreshCw,
 } from 'lucide-react';
+import { getTranslations } from '../i18n';
 import { useWispStore } from '../store/useWispStore';
 import type { FileTreeNode } from '../types';
 import { extractOutlineHeadings, getExtension, getFileName } from '../utils/fileTypes';
@@ -75,7 +76,7 @@ const TreeItem: React.FC<TreeItemProps> = ({
             <span className="shrink-0 mr-1" style={{ width: 14 }} />
             <span
               className="flex items-center justify-center shrink-0 mr-2"
-              style={{ color: isActive ? 'var(--accent)' : 'var(--text-muted)' }}
+              style={{ color: isActive ? 'var(--icon-active)' : 'var(--icon-muted)' }}
             >
               {isMd ? (
                 <FileText size={15} strokeWidth={1.7} />
@@ -115,6 +116,8 @@ export const Sidebar: React.FC = () => {
   const fileTree = useWispStore((s) => s.fileTree);
   const tabs = useWispStore((s) => s.tabs);
   const activeTabId = useWispStore((s) => s.activeTabId);
+  const locale = useWispStore((s) => s.settings.locale);
+  const t = getTranslations(locale);
 
   const setSidebarTab = useWispStore((s) => s.setSidebarTab);
   const setSidebarWidth = useWispStore((s) => s.setSidebarWidth);
@@ -170,17 +173,17 @@ export const Sidebar: React.FC = () => {
       {/* Top 2-Tab Pill Switcher */}
       <div className="shrink-0" style={{ padding: '10px 12px 8px' }}>
         <div
-          className="grid grid-cols-2 rounded-[7px] p-[2px]"
+          className="grid grid-cols-2 rounded-[7px] p-[2px] gap-[2px]"
           style={{
-            height: 28,
+            height: 30,
             backgroundColor: 'var(--bg-pill-track)',
             border: '1px solid var(--border-hairline)',
           }}
         >
           {(
             [
-              { id: 'files', label: '文件' },
-              { id: 'outline', label: '大纲' },
+              { id: 'files', label: t.sidebarFiles },
+              { id: 'outline', label: t.sidebarOutline },
             ] as const
           ).map((item) => {
             const selected = sidebarTab === item.id;
@@ -194,7 +197,10 @@ export const Sidebar: React.FC = () => {
                   backgroundColor: selected ? 'var(--bg-pill-active)' : 'transparent',
                   color: selected ? 'var(--text-primary)' : 'var(--text-muted)',
                   fontWeight: selected ? 500 : 400,
-                  boxShadow: selected ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
+                  border: selected
+                    ? '1px solid var(--border-pill-active)'
+                    : '1px solid transparent',
+                  boxShadow: selected ? 'var(--shadow-pill-active)' : 'none',
                 }}
               >
                 {item.label}
@@ -220,18 +226,30 @@ export const Sidebar: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => void refreshFolderTree()}
-                    title="刷新目录"
+                    title={t.refreshFolder}
                     className="flex items-center justify-center rounded-[4px] p-1 cursor-pointer"
-                    style={{ color: 'var(--text-muted)' }}
+                    style={{ color: 'var(--icon-muted)' }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.color = 'var(--icon-active)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.color = 'var(--icon-muted)';
+                    }}
                   >
                     <RefreshCw size={12.5} />
                   </button>
                   <button
                     type="button"
                     onClick={() => void openFolderPrompt()}
-                    title="切换文件夹 (⌘⇧O)"
+                    title={t.switchFolder}
                     className="flex items-center justify-center rounded-[4px] p-1 cursor-pointer"
-                    style={{ color: 'var(--text-muted)' }}
+                    style={{ color: 'var(--icon-muted)' }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.color = 'var(--icon-active)';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.color = 'var(--icon-muted)';
+                    }}
                   >
                     <FolderOpen size={12.5} />
                   </button>
@@ -241,7 +259,7 @@ export const Sidebar: React.FC = () => {
               <div className="flex-1 overflow-y-auto px-2 pb-4">
                 {fileTree.length === 0 ? (
                   <p className="px-3 py-4 text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-                    文件夹为空
+                    {t.emptyFolder}
                   </p>
                 ) : (
                   fileTree.map((node) => (
@@ -261,7 +279,7 @@ export const Sidebar: React.FC = () => {
           ) : (
             <div className="flex flex-col items-center justify-center flex-1 px-5 text-center gap-3">
               <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                尚未打开文件夹，可直接拖入目录或点击下方按钮浏览本地文件。
+                {t.noFolderHint}
               </p>
               <button
                 type="button"
@@ -273,7 +291,7 @@ export const Sidebar: React.FC = () => {
                   border: '1px solid var(--border-subtle)',
                 }}
               >
-                打开文件夹
+                {t.openFolder}
               </button>
             </div>
           )}
@@ -282,11 +300,11 @@ export const Sidebar: React.FC = () => {
         <div className="flex-1 overflow-y-auto px-2 pb-4 pt-1">
           {!activeTab?.isMarkdown ? (
             <div className="px-3 py-6 text-center text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-              当前为纯文本模式，无大纲结构
+              {t.plainTextNoOutline}
             </div>
           ) : headings.length === 0 ? (
             <div className="px-3 py-6 text-center text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
-              暂无 Markdown 标题
+              {t.noHeadings}
             </div>
           ) : (
             headings.map((heading) => (
@@ -294,7 +312,7 @@ export const Sidebar: React.FC = () => {
                 key={heading.id}
                 type="button"
                 onClick={() => requestJumpToLine(heading.line)}
-                title={`第 ${heading.line} 行：${heading.text}`}
+                title={t.lineTooltip(heading.line, heading.text)}
                 className="w-full flex items-center text-left rounded-[6px] transition-colors cursor-pointer"
                 style={{
                   height: 32,

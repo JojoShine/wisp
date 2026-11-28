@@ -8,6 +8,36 @@ export interface FileTypeInfo {
   label: string;
 }
 
+export interface LanguageOption {
+  language: FileLanguage;
+  label: string;
+  ext: string;
+  isMarkdown: boolean;
+}
+
+export const SUPPORTED_LANGUAGES: LanguageOption[] = [
+  { language: 'plain', label: 'Plain Text', ext: 'txt', isMarkdown: false },
+  { language: 'markdown', label: 'Markdown', ext: 'md', isMarkdown: true },
+  { language: 'log', label: 'Log', ext: 'log', isMarkdown: false },
+  { language: 'yaml', label: 'YAML', ext: 'yml', isMarkdown: false },
+  { language: 'json', label: 'JSON', ext: 'json', isMarkdown: false },
+  { language: 'toml', label: 'TOML', ext: 'toml', isMarkdown: false },
+  { language: 'csv', label: 'CSV', ext: 'csv', isMarkdown: false },
+  { language: 'javascript', label: 'JavaScript', ext: 'js', isMarkdown: false },
+  { language: 'typescript', label: 'TypeScript', ext: 'ts', isMarkdown: false },
+  { language: 'html', label: 'HTML / XML', ext: 'html', isMarkdown: false },
+  { language: 'css', label: 'CSS', ext: 'css', isMarkdown: false },
+  { language: 'python', label: 'Python', ext: 'py', isMarkdown: false },
+  { language: 'rust', label: 'Rust', ext: 'rs', isMarkdown: false },
+];
+
+export function getLanguageOption(language: FileLanguage): LanguageOption {
+  return (
+    SUPPORTED_LANGUAGES.find((item) => item.language === language) ??
+    SUPPORTED_LANGUAGES[0]
+  );
+}
+
 export function getFileName(path: string | null, fallback = 'Untitled.md'): string {
   if (!path) return fallback;
   const parts = path.split(/[/\\]/);
@@ -67,9 +97,9 @@ export function detectFileType(pathOrName: string | null): FileTypeInfo {
     case 'rs':
       return { isMarkdown: false, language: 'rust', label: 'Rust' };
     case 'log':
-      return { isMarkdown: false, language: 'plain', label: 'Log' };
+      return { isMarkdown: false, language: 'log', label: 'Log' };
     case 'csv':
-      return { isMarkdown: false, language: 'plain', label: 'CSV' };
+      return { isMarkdown: false, language: 'csv', label: 'CSV' };
     default:
       return { isMarkdown: false, language: 'plain', label: 'Plain Text' };
   }

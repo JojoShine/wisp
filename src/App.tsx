@@ -7,9 +7,13 @@ import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TitleBar } from './components/TitleBar';
+import { getTranslations } from './i18n';
 import { useWispStore } from './store/useWispStore';
+import type { ExportFormat } from './types';
+import { exportMarkdown } from './utils/exportMarkdown';
 import {
   confirmUnsavedChanges,
+  setMenuLocale,
   setWindowTitle,
   subscribeCloseRequested,
   subscribeDragDrop,
@@ -27,6 +31,7 @@ export const App: React.FC = () => {
   const findBarShowReplace = useWispStore((s) => s.findBarShowReplace);
   const splitRatio = useWispStore((s) => s.splitRatio);
   const jumpToLineRequest = useWispStore((s) => s.jumpToLineRequest);
+  const toastMessage = useWispStore((s) => s.toastMessage);
 
   const updateTabContent = useWispStore((s) => s.updateTabContent);
   const updateTabCursor = useWispStore((s) => s.updateTabCursor);
@@ -35,13 +40,49 @@ export const App: React.FC = () => {
   const setSplitRatio = useWispStore((s) => s.setSplitRatio);
   const reloadTabFromDisk = useWispStore((s) => s.reloadTabFromDisk);
   const dismissExternalChange = useWispStore((s) => s.dismissExternalChange);
+  const showToast = useWispStore((s) => s.showToast);
 
-  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+  const t = getTranslations(settings.locale);
+  const activeTab = tabs.find((tItem) => tItem.id === activeTabId) ?? tabs[0];
 
   const editorRef = useRef<CodeEditorHandle>(null);
   const previewRef = useRef<MarkdownPreviewHandle>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportMarkdown = useCallback(
+    async (format: ExportFormat) => {
+      const store = useWispStore.getState();
+      const tab = store.tabs.find((item) => item.id === store.activeTabId);
+      const tr = getTranslations(store.settings.locale);
+      if (!tab || !tab.isMarkdown) return;
+      setExporting(true);
+      try {
+        const ok = await exportMarkdown(
+          format,
+          tab,
+          store.settings.enableKatex,
+          store.settings.fontSize
+        );
+        if (ok && format !== 'pdf') {
+          showToast(tr.exportSuccess(format.toUpperCase()));
+        }
+      } catch (err) {
+        console.error('Export failed:', err);
+        showToast(tr.exportFailed);
+      } finally {
+        setExporting(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Sync macOS native menu bar language whenever locale changes
+  useEffect(() => {
+    document.documentElement.lang = settings.locale === 'en' ? 'en' : 'zh-CN';
+    void setMenuLocale(settings.locale);
+  }, [settings.locale]);
 
   // Sync theme to <html data-theme="...">
   useEffect(() => {
@@ -89,8 +130,26 @@ export const App: React.FC = () => {
         case 'open-settings':
           store.setSettingsOpen(true);
           break;
+        case 'check-updates':
+          store.triggerCheckUpdates();
+          break;
+        case 'export-pdf':
+          void handleExportMarkdown('pdf');
+          break;
+        case 'export-html':
+          void handleExportMarkdown('html');
+          break;
+        case 'export-png':
+          void handleExportMarkdown('png');
+          break;
+        case 'new-plain-tab':
+          store.createNewTab('plain');
+          break;
+        case 'new-md-tab':
+          store.createNewTab('markdown');
+          break;
         case 'new-tab':
-          store.createNewTab(false);
+          store.createNewTab();
           break;
         case 'open-file':
           void store.openFilePrompt();
@@ -215,9 +274,12 @@ export const App: React.FC = () => {
       } else if (key === ',' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         store.setSettingsOpen(!store.settingsOpen);
+      } else if (key === 'n' && e.shiftKey) {
+        e.preventDefault();
+        store.createNewTab('markdown');
       } else if (key === 'n' && !e.shiftKey) {
         e.preventDefault();
-        store.createNewTab(false);
+        store.createNewTab('plain');
       } else if (key === 'o' && e.shiftKey) {
         e.preventDefault();
         void store.openFolderPrompt();
@@ -313,7 +375,7 @@ export const App: React.FC = () => {
       className="flex flex-col w-screen h-screen overflow-hidden"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
-      <TitleBar />
+      <TitleBar onExportMarkdown={(fmt) => void handleExportMarkdown(fmt)} exporting={exporting} />
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <Sidebar />
@@ -329,18 +391,18 @@ export const App: React.FC = () => {
                 color: 'var(--text-secondary)',
               }}
             >
-              <span>此文件已在外部被修改，当前窗口包含未保存的更改。</span>
+              <span>{t.externalChangeNotice}</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => void reloadTabFromDisk(activeTab.id)}
                   className="px-2.5 py-0.5 rounded-[5px] font-medium cursor-pointer"
                   style={{
-                    backgroundColor: 'var(--accent-soft)',
-                    color: 'var(--accent)',
+                    backgroundColor: 'var(--bg-active-item)',
+                    color: 'var(--text-primary)',
                   }}
                 >
-                  重新加载
+                  {t.reloadFromDisk}
                 </button>
                 <button
                   type="button"
@@ -348,7 +410,7 @@ export const App: React.FC = () => {
                   className="px-2 py-0.5 rounded-[5px] cursor-pointer"
                   style={{ color: 'var(--text-muted)' }}
                 >
-                  保留当前
+                  {t.keepCurrent}
                 </button>
               </div>
             </div>
@@ -390,7 +452,7 @@ export const App: React.FC = () => {
               <div
                 onMouseDown={handleSplitDividerMouseDown}
                 onDoubleClick={() => setSplitRatio(0.5)}
-                title="拖动调整分屏比例，双击恢复 50/50"
+                title={t.splitDividerTitle}
                 className="relative shrink-0 cursor-col-resize z-10"
                 style={{ width: 1, backgroundColor: 'var(--border-hairline)' }}
               >
@@ -423,6 +485,20 @@ export const App: React.FC = () => {
 
       <StatusBar />
       <SettingsModal />
+
+      {toastMessage && (
+        <div
+          className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-[8px] text-[12px] select-none"
+          style={{
+            backgroundColor: 'var(--bg-elevated)',
+            color: 'var(--text-primary)',
+            border: '1px solid var(--border-subtle)',
+            boxShadow: 'var(--shadow-floating)',
+          }}
+        >
+          {toastMessage}
+        </div>
+      )}
     </div>
   );
 };

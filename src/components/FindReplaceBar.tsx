@@ -16,6 +16,8 @@ import {
   setSearchQuery,
 } from '@codemirror/search';
 import type { EditorView } from '@codemirror/view';
+import { getTranslations } from '../i18n';
+import { useWispStore } from '../store/useWispStore';
 
 interface FindReplaceBarProps {
   editorView: EditorView | null;
@@ -32,6 +34,8 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
   onToggleReplace,
   onClose,
 }) => {
+  const locale = useWispStore((s) => s.settings.locale);
+  const t = getTranslations(locale);
   const [searchText, setSearchText] = useState('');
   const [replaceText, setReplaceText] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
@@ -193,9 +197,9 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
         <button
           type="button"
           onClick={() => onToggleReplace(!showReplace)}
-          title={showReplace ? '隐藏替换' : '展开替换'}
+          title={showReplace ? t.hideReplace : t.showReplace}
           className="flex items-center justify-center rounded-[5px] shrink-0 cursor-pointer"
-          style={{ width: 22, height: 24, color: 'var(--text-muted)' }}
+          style={{ width: 22, height: 24, color: 'var(--icon-muted)' }}
         >
           {showReplace ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         </button>
@@ -220,7 +224,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
                 else handleFindNext();
               }
             }}
-            placeholder="查找..."
+            placeholder={t.findPlaceholder}
             className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px]"
             style={{ color: 'var(--text-primary)' }}
           />
@@ -228,13 +232,13 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           <button
             type="button"
             onClick={() => setCaseSensitive((v) => !v)}
-            title="区分大小写"
+            title={t.caseSensitive}
             className="flex items-center justify-center rounded-[4px] ml-0.5 cursor-pointer"
             style={{
               width: 22,
               height: 20,
-              color: caseSensitive ? 'var(--accent)' : 'var(--text-muted)',
-              backgroundColor: caseSensitive ? 'var(--accent-soft)' : 'transparent',
+              color: caseSensitive ? 'var(--icon-active)' : 'var(--icon-muted)',
+              backgroundColor: caseSensitive ? 'var(--bg-active-item)' : 'transparent',
             }}
           >
             <CaseSensitive size={14} />
@@ -243,13 +247,13 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           <button
             type="button"
             onClick={() => setRegexp((v) => !v)}
-            title="正则表达式"
+            title={t.regex}
             className="flex items-center justify-center rounded-[4px] ml-0.5 cursor-pointer"
             style={{
               width: 22,
               height: 20,
-              color: regexp ? 'var(--accent)' : 'var(--text-muted)',
-              backgroundColor: regexp ? 'var(--accent-soft)' : 'transparent',
+              color: regexp ? 'var(--icon-active)' : 'var(--icon-muted)',
+              backgroundColor: regexp ? 'var(--bg-active-item)' : 'transparent',
             }}
           >
             <Regex size={14} />
@@ -265,7 +269,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
           }}
         >
           {matchInfo.invalidRegex
-            ? '无效'
+            ? t.invalidRegex
             : searchText
               ? matchInfo.total === 0
                 ? '0 / 0'
@@ -276,7 +280,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
         <button
           type="button"
           onClick={handleFindPrev}
-          title="上一个 (⇧Enter)"
+          title={t.prevMatch}
           className="flex items-center justify-center rounded-[5px] cursor-pointer"
           style={{ width: 22, height: 24, color: 'var(--text-secondary)' }}
         >
@@ -285,7 +289,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
         <button
           type="button"
           onClick={handleFindNext}
-          title="下一个 (Enter)"
+          title={t.nextMatch}
           className="flex items-center justify-center rounded-[5px] cursor-pointer"
           style={{ width: 22, height: 24, color: 'var(--text-secondary)' }}
         >
@@ -294,9 +298,9 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
         <button
           type="button"
           onClick={handleClose}
-          title="关闭 (Esc)"
+          title={t.close}
           className="flex items-center justify-center rounded-[5px] cursor-pointer"
-          style={{ width: 22, height: 24, color: 'var(--text-muted)' }}
+          style={{ width: 22, height: 24, color: 'var(--icon-muted)' }}
         >
           <X size={13.5} />
         </button>
@@ -323,7 +327,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
                   handleReplaceNext();
                 }
               }}
-              placeholder="替换为..."
+              placeholder={t.replacePlaceholder}
               className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px]"
               style={{ color: 'var(--text-primary)' }}
             />
@@ -339,7 +343,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
               color: 'var(--text-primary)',
             }}
           >
-            替换
+            {t.replaceOne}
           </button>
           <button
             type="button"
@@ -347,12 +351,12 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
             className="px-2 rounded-[5px] text-[11.5px] shrink-0 cursor-pointer transition-colors"
             style={{
               height: 26,
-              backgroundColor: 'var(--accent-soft)',
-              color: 'var(--accent)',
+              backgroundColor: 'var(--bg-active-item)',
+              color: 'var(--text-primary)',
               fontWeight: 500,
             }}
           >
-            全部
+            {t.replaceAll}
           </button>
         </div>
       )}

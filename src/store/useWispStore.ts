@@ -2,12 +2,18 @@ import { create } from 'zustand';
 import type {
   AppSettings,
   CursorStats,
+  FileLanguage,
   FileTreeNode,
   MarkdownViewMode,
   SidebarTab,
   TabDocument,
 } from '../types';
-import { computeTextStats, detectFileType, getFileName } from '../utils/fileTypes';
+import {
+  computeTextStats,
+  detectFileType,
+  getFileName,
+  getLanguageOption,
+} from '../utils/fileTypes';
 import {
   confirmUnsavedChanges,
   isDirectoryPath,
@@ -25,12 +31,14 @@ const SETTINGS_STORAGE_KEY = 'wisp:settings:v1';
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
+  locale: 'zh',
   fontFamily: '"SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace',
   fontSize: 14,
   tabSize: 2,
   showLineNumbers: true,
   wordWrap: true,
   defaultMarkdownView: 'split',
+  defaultNewFileType: 'plain',
   enableKatex: true,
   autoSaveOnBlur: false,
 };
@@ -86,10 +94,17 @@ $$
 $$
 `;
 
+const WELCOME_SCRATCH_CONTENT = `Wisp 纯文本模式示例（.txt / .log / .yml / .json / .toml / .csv 等均原生支持）
+
+- 打开非 Markdown 文件时，右上角自动隐藏所有渲染控件，回归零干扰极简编辑。
+- 点击右下角状态栏的「Plain Text」可随时切换语法高亮与文档模式。
+- 快捷键：⌘N 新建纯文本 · ⌘⇧N 新建 Markdown · ⌘O 打开任意本地文件 · ⌘F 查找替换。
+`;
+
 function createEmptyTab(
   defaultMarkdownView: MarkdownViewMode,
   initialContent = '',
-  title = 'Untitled.md'
+  title = 'Untitled.txt'
 ): TabDocument {
   const typeInfo = detectFileType(title);
   return {
@@ -120,6 +135,8 @@ interface WispState {
   folderRoot: string | null;
   fileTree: FileTreeNode[];
   settingsOpen: boolean;
+  updateCheckTrigger: number;
+  toastMessage: string | null;
   findBarOpen: boolean;
   findBarShowReplace: boolean;
   splitRatio: number;
@@ -128,7 +145,8 @@ interface WispState {
   // Tab operations
   setActiveTab: (id: string) => void;
   cycleTab: (direction: 1 | -1) => void;
-  createNewTab: (asPlainText?: boolean) => void;
+  createNewTab: (language?: FileLanguage) => void;
+  setTabLanguage: (id: string, language: FileLanguage) => void;
   openPaths: (paths: string[]) => Promise<void>;
   openFileFromDisk: (path: string) => Promise<void>;
   openFilePrompt: () => Promise<void>;
@@ -152,6 +170,8 @@ interface WispState {
   setSidebarTab: (tab: SidebarTab) => void;
   setSidebarWidth: (width: number) => void;
   setSettingsOpen: (open: boolean) => void;
+  triggerCheckUpdates: () => void;
+  showToast: (message: string) => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   zoomFont: (delta: number | 'reset') => void;
   openFindBar: (showReplace: boolean) => void;
@@ -161,15 +181,20 @@ interface WispState {
 }
 
 const initialSettings = loadSettings();
-const initialTab = createEmptyTab(
+const initialWelcomeMd = createEmptyTab(
   initialSettings.defaultMarkdownView,
   WELCOME_CONTENT,
   'Welcome.md'
 );
+const initialScratchTxt = createEmptyTab(
+  initialSettings.defaultMarkdownView,
+  WELCOME_SCRATCH_CONTENT,
+  'scratch.txt'
+);
 
 export const useWispStore = create<WispState>((set, get) => ({
-  tabs: [initialTab],
-  activeTabId: initialTab.id,
+  tabs: [initialWelcomeMd, initialScratchTxt],
+  activeTabId: initialWelcomeMd.id,
   settings: initialSettings,
   sidebarOpen: false,
   sidebarTab: 'outline',
@@ -177,6 +202,8 @@ export const useWispStore = create<WispState>((set, get) => ({
   folderRoot: null,
   fileTree: [],
   settingsOpen: false,
+  updateCheckTrigger: 0,
+  toastMessage: null,
   findBarOpen: false,
   findBarShowReplace: false,
   splitRatio: 0.5,
@@ -197,13 +224,43 @@ export const useWispStore = create<WispState>((set, get) => ({
     set({ activeTabId: tabs[nextIdx].id });
   },
 
-  createNewTab: (asPlainText = false) => {
+  createNewTab: (language) => {
     const { settings, tabs } = get();
-    const untitledCount = tabs.filter((t) => t.path === null).length;
-    const ext = asPlainText ? 'txt' : 'md';
-    const title = untitledCount === 0 ? `Untitled.${ext}` : `Untitled-${untitledCount + 1}.${ext}`;
+    const targetLang = language ?? settings.defaultNewFileType;
+    const langOpt = getLanguageOption(targetLang);
+    const untitledCount = tabs.filter((t) => t.path === null && t.title.startsWith('Untitled')).length;
+    const title =
+      untitledCount === 0
+        ? `Untitled.${langOpt.ext}`
+        : `Untitled-${untitledCount + 1}.${langOpt.ext}`;
     const tab = createEmptyTab(settings.defaultMarkdownView, '', title);
     set({ tabs: [...tabs, tab], activeTabId: tab.id });
+  },
+
+  setTabLanguage: (id, language) => {
+    const langOpt = getLanguageOption(language);
+    set((state) => ({
+      tabs: state.tabs.map((t) => {
+        if (t.id !== id) return t;
+        let nextTitle = t.title;
+        if (t.path === null && /^Untitled(-\d+)?(\.[^.]+)?$/.test(t.title)) {
+          const base = t.title.replace(/\.[^.]+$/, '');
+          nextTitle = `${base}.${langOpt.ext}`;
+        }
+        return {
+          ...t,
+          title: nextTitle,
+          isMarkdown: langOpt.isMarkdown,
+          language: langOpt.language,
+          languageLabel: langOpt.label,
+          viewMode: langOpt.isMarkdown
+            ? t.isMarkdown
+              ? t.viewMode
+              : state.settings.defaultMarkdownView
+            : 'edit',
+        };
+      }),
+    }));
   },
 
   openPaths: async (paths) => {
@@ -247,12 +304,14 @@ export const useWispStore = create<WispState>((set, get) => ({
         revision: 0,
       };
 
-      // Replace unmodified initial welcome/empty tab for a clean single-file open experience
+      // Replace unmodified initial welcome/empty tabs for a clean single-file open experience
       const shouldReplaceInitial =
-        tabs.length === 1 &&
-        tabs[0].path === null &&
-        !tabs[0].isDirty &&
-        (tabs[0].title === 'Welcome.md' || tabs[0].content.trim() === '');
+        tabs.every(
+          (t) =>
+            t.path === null &&
+            !t.isDirty &&
+            (t.title === 'Welcome.md' || t.title === 'scratch.txt' || t.content.trim() === '')
+        );
 
       const nextTabs = shouldReplaceInitial ? [newTab] : [...tabs, newTab];
       set({ tabs: nextTabs, activeTabId: newTab.id });
@@ -321,7 +380,8 @@ export const useWispStore = create<WispState>((set, get) => ({
     const remaining = tabs.filter((t) => t.id !== id);
 
     if (remaining.length === 0) {
-      const fresh = createEmptyTab(settings.defaultMarkdownView, '', 'Untitled.md');
+      const ext = settings.defaultNewFileType === 'markdown' ? 'md' : 'txt';
+      const fresh = createEmptyTab(settings.defaultMarkdownView, '', `Untitled.${ext}`);
       set({ tabs: [fresh], activeTabId: fresh.id });
       return;
     }
@@ -502,6 +562,16 @@ export const useWispStore = create<WispState>((set, get) => ({
   setSidebarWidth: (width) =>
     set({ sidebarWidth: Math.max(180, Math.min(360, Math.round(width))) }),
   setSettingsOpen: (open) => set({ settingsOpen: open }),
+  triggerCheckUpdates: () =>
+    set((s) => ({ settingsOpen: true, updateCheckTrigger: s.updateCheckTrigger + 1 })),
+  showToast: (message) => {
+    set({ toastMessage: message });
+    setTimeout(() => {
+      if (get().toastMessage === message) {
+        set({ toastMessage: null });
+      }
+    }, 2400);
+  },
 
   updateSettings: (partial) => {
     set((state) => {

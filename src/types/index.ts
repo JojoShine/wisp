@@ -1,6 +1,8 @@
 export type FileLanguage =
   | 'markdown'
   | 'plain'
+  | 'log'
+  | 'csv'
   | 'json'
   | 'yaml'
   | 'toml'
@@ -13,6 +15,8 @@ export type FileLanguage =
 
 export type MarkdownViewMode = 'edit' | 'split' | 'preview';
 export type ThemePreference = 'system' | 'light' | 'dark';
+export type Locale = 'zh' | 'en';
+export type ExportFormat = 'pdf' | 'html' | 'png';
 export type SidebarTab = 'files' | 'outline';
 export type LineEnding = 'LF' | 'CRLF';
 
@@ -56,12 +60,14 @@ export interface OutlineHeading {
 
 export interface AppSettings {
   theme: ThemePreference;
+  locale: Locale;
   fontFamily: string;
   fontSize: number;
   tabSize: 2 | 4;
   showLineNumbers: boolean;
   wordWrap: boolean;
   defaultMarkdownView: MarkdownViewMode;
+  defaultNewFileType: 'plain' | 'markdown';
   enableKatex: boolean;
   autoSaveOnBlur: boolean;
 }

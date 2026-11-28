@@ -2,7 +2,9 @@ import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ask, open, save } from '@tauri-apps/plugin-dialog';
-import type { FileTreeNode, LineEnding } from '../types';
+import { relaunch } from '@tauri-apps/plugin-process';
+import { check, type Update } from '@tauri-apps/plugin-updater';
+import type { ExportFormat, FileTreeNode, LineEnding, Locale } from '../types';
 
 export interface FileReadResult {
   path: string;
@@ -27,6 +29,39 @@ export async function writeTextFile(path: string, content: string): Promise<numb
     return Date.now();
   }
   return invoke<number>('write_text_file', { path, content });
+}
+
+export async function writeBinaryFile(path: string, bytes: number[]): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke('write_binary_file', { path, bytes });
+}
+
+export async function readFileDataUri(path: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<string>('read_file_data_uri', { path });
+  } catch {
+    return null;
+  }
+}
+
+export async function setMenuLocale(locale: Locale): Promise<void> {
+  if (!isTauriRuntime()) return;
+  try {
+    await invoke('set_menu_locale', { locale });
+  } catch {
+    // Ignore
+  }
+}
+
+export async function checkAppUpdate(): Promise<Update | null> {
+  if (!isTauriRuntime()) return null;
+  return check();
+}
+
+export async function relaunchApp(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await relaunch();
 }
 
 export async function isDirectoryPath(path: string): Promise<boolean> {
@@ -108,24 +143,62 @@ export async function saveFileDialog(defaultPath?: string): Promise<string | nul
     defaultPath,
     title: '保存文件',
     filters: [
+      {
+        name: 'Text & Markdown',
+        extensions: ['txt', 'md', 'markdown', 'mdx', 'log', 'yml', 'yaml', 'json', 'toml', 'csv', 'ini', 'conf', 'xml'],
+      },
+      { name: 'Plain Text / Config', extensions: ['txt', 'log', 'yml', 'yaml', 'json', 'toml', 'csv', 'ini', 'conf'] },
       { name: 'Markdown', extensions: ['md', 'markdown', 'mdx'] },
-      { name: 'Plain Text', extensions: ['txt', 'log', 'json', 'yaml', 'toml', 'csv'] },
       { name: 'All Files', extensions: ['*'] },
     ],
   });
   return target ?? null;
 }
 
-export async function confirmUnsavedChanges(message: string, title = '未保存的更改'): Promise<boolean> {
+export async function saveExportDialog(
+  defaultPath: string,
+  format: Exclude<ExportFormat, 'pdf'>
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const filters =
+    format === 'html'
+      ? [{ name: 'HTML Document', extensions: ['html'] }]
+      : [{ name: 'PNG Image', extensions: ['png'] }];
+  const target = await save({
+    defaultPath,
+    title: format === 'html' ? '导出 HTML / Export HTML' : '导出 PNG / Export PNG',
+    filters,
+  });
+  return target ?? null;
+}
+
+export async function confirmUnsavedChanges(
+  message: string,
+  title = '未保存的更改',
+  okLabel = '放弃更改',
+  cancelLabel = '取消'
+): Promise<boolean> {
   if (!isTauriRuntime()) {
     return window.confirm(message);
   }
   return ask(message, {
     title,
     kind: 'warning',
-    okLabel: '放弃更改',
-    cancelLabel: '取消',
+    okLabel,
+    cancelLabel,
   });
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return;
+  }
+  try {
+    await invoke('open_external_url', { url });
+  } catch (err) {
+    console.error('Failed to open external URL:', err);
+  }
 }
 
 export async function setWindowTitle(title: string): Promise<void> {

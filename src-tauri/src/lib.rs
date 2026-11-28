@@ -1,3 +1,4 @@
+use base64::Engine as _;
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -360,82 +361,177 @@ fn save_clipboard_image(
     Ok(markdown_ref)
 }
 
-fn build_app_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
-    let settings_item = MenuItemBuilder::new("Settings...")
+#[tauri::command]
+fn write_binary_file(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    let pb = PathBuf::from(&path);
+    if let Some(parent) = pb.parent() {
+        if !parent.exists() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create parent directory: {e}"))?;
+        }
+    }
+    fs::write(&pb, &bytes).map_err(|e| format!("Failed to write binary file '{path}': {e}"))
+}
+
+#[tauri::command]
+fn read_file_data_uri(path: String) -> Result<String, String> {
+    let pb = PathBuf::from(&path);
+    let bytes = fs::read(&pb).map_err(|e| format!("Failed to read image '{path}': {e}"))?;
+    let ext = pb
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("png")
+        .to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "svg" => "image/svg+xml",
+        "bmp" => "image/bmp",
+        "ico" => "image/x-icon",
+        _ => "image/png",
+    };
+    let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+    Ok(format!("data:{mime};base64,{encoded}"))
+}
+
+#[tauri::command]
+fn set_menu_locale(app: AppHandle, locale: String) -> Result<(), String> {
+    let menu = build_app_menu(&app, &locale).map_err(|e| e.to_string())?;
+    app.set_menu(menu).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Only http/https URLs are supported".to_string());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("Failed to open URL: {e}"))?;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .map_err(|e| format!("Failed to open URL: {e}"))?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| format!("Failed to open URL: {e}"))?;
+    }
+    Ok(())
+}
+
+fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
+    let zh = locale != "en";
+
+    let settings_item = MenuItemBuilder::new(if zh { "偏好设置..." } else { "Settings..." })
         .id("open-settings")
         .accelerator("CmdOrCtrl+,")
         .build(app)?;
+    let check_updates_item = MenuItemBuilder::new(if zh { "检查更新..." } else { "Check for Updates..." })
+        .id("check-updates")
+        .build(app)?;
 
-    let new_tab_item = MenuItemBuilder::new("New Tab")
-        .id("new-tab")
+    let new_tab_item = MenuItemBuilder::new(if zh { "新建纯文本" } else { "New Plain Text" })
+        .id("new-plain-tab")
         .accelerator("CmdOrCtrl+N")
         .build(app)?;
-    let open_file_item = MenuItemBuilder::new("Open File...")
+    let new_md_tab_item = MenuItemBuilder::new(if zh { "新建 Markdown" } else { "New Markdown" })
+        .id("new-md-tab")
+        .accelerator("CmdOrCtrl+Shift+N")
+        .build(app)?;
+    let open_file_item = MenuItemBuilder::new(if zh { "打开文件..." } else { "Open File..." })
         .id("open-file")
         .accelerator("CmdOrCtrl+O")
         .build(app)?;
-    let open_folder_item = MenuItemBuilder::new("Open Folder...")
+    let open_folder_item = MenuItemBuilder::new(if zh { "打开文件夹..." } else { "Open Folder..." })
         .id("open-folder")
         .accelerator("CmdOrCtrl+Shift+O")
         .build(app)?;
-    let save_item = MenuItemBuilder::new("Save")
+    let save_item = MenuItemBuilder::new(if zh { "保存" } else { "Save" })
         .id("save-file")
         .accelerator("CmdOrCtrl+S")
         .build(app)?;
-    let save_as_item = MenuItemBuilder::new("Save As...")
+    let save_as_item = MenuItemBuilder::new(if zh { "另存为..." } else { "Save As..." })
         .id("save-as")
         .accelerator("CmdOrCtrl+Shift+S")
         .build(app)?;
-    let close_tab_item = MenuItemBuilder::new("Close Tab")
+    let export_pdf_item = MenuItemBuilder::new(if zh { "导出为 PDF..." } else { "Export as PDF..." })
+        .id("export-pdf")
+        .build(app)?;
+    let export_html_item = MenuItemBuilder::new(if zh { "导出为单文件 HTML..." } else { "Export as Standalone HTML..." })
+        .id("export-html")
+        .build(app)?;
+    let export_png_item = MenuItemBuilder::new(if zh { "导出为长图 PNG..." } else { "Export as Long PNG..." })
+        .id("export-png")
+        .build(app)?;
+    let close_tab_item = MenuItemBuilder::new(if zh { "关闭标签页" } else { "Close Tab" })
         .id("close-tab")
         .accelerator("CmdOrCtrl+W")
         .build(app)?;
 
-    let find_item = MenuItemBuilder::new("Find...")
+    let find_item = MenuItemBuilder::new(if zh { "查找..." } else { "Find..." })
         .id("find")
         .accelerator("CmdOrCtrl+F")
         .build(app)?;
-    let replace_item = MenuItemBuilder::new("Find and Replace...")
+    let replace_item = MenuItemBuilder::new(if zh { "查找与替换..." } else { "Find and Replace..." })
         .id("find-replace")
         .accelerator("CmdOrCtrl+Alt+F")
         .build(app)?;
 
-    let toggle_sidebar_item = MenuItemBuilder::new("Toggle Sidebar")
+    let toggle_sidebar_item = MenuItemBuilder::new(if zh { "切换侧边栏" } else { "Toggle Sidebar" })
         .id("toggle-sidebar")
         .accelerator("CmdOrCtrl+Shift+L")
         .build(app)?;
-    let view_edit_item = MenuItemBuilder::new("Source Mode")
+    let view_edit_item = MenuItemBuilder::new(if zh { "源码编辑" } else { "Source Mode" })
         .id("view-edit")
         .accelerator("CmdOrCtrl+1")
         .build(app)?;
-    let view_split_item = MenuItemBuilder::new("Split Preview")
+    let view_split_item = MenuItemBuilder::new(if zh { "分屏同步" } else { "Split Preview" })
         .id("view-split")
         .accelerator("CmdOrCtrl+2")
         .build(app)?;
-    let view_preview_item = MenuItemBuilder::new("Reading Preview")
+    let view_preview_item = MenuItemBuilder::new(if zh { "纯阅读模式" } else { "Reading Preview" })
         .id("view-preview")
         .accelerator("CmdOrCtrl+3")
         .build(app)?;
-    let view_toggle_item = MenuItemBuilder::new("Toggle Edit / Preview")
+    let view_toggle_item = MenuItemBuilder::new(if zh { "切换编辑 / 预览" } else { "Toggle Edit / Preview" })
         .id("view-toggle")
         .accelerator("CmdOrCtrl+E")
         .build(app)?;
-    let zoom_in_item = MenuItemBuilder::new("Zoom In")
+    let zoom_in_item = MenuItemBuilder::new(if zh { "放大字号" } else { "Zoom In" })
         .id("zoom-in")
         .accelerator("CmdOrCtrl+=")
         .build(app)?;
-    let zoom_out_item = MenuItemBuilder::new("Zoom Out")
+    let zoom_out_item = MenuItemBuilder::new(if zh { "缩小字号" } else { "Zoom Out" })
         .id("zoom-out")
         .accelerator("CmdOrCtrl+-")
         .build(app)?;
-    let zoom_reset_item = MenuItemBuilder::new("Actual Size")
+    let zoom_reset_item = MenuItemBuilder::new(if zh { "默认字号" } else { "Actual Size" })
         .id("zoom-reset")
         .accelerator("CmdOrCtrl+0")
         .build(app)?;
 
+    let export_submenu = SubmenuBuilder::new(app, if zh { "导出 Markdown" } else { "Export Markdown" })
+        .item(&export_pdf_item)
+        .item(&export_html_item)
+        .item(&export_png_item)
+        .build()?;
+
     let app_submenu = SubmenuBuilder::new(app, "Wisp")
         .item(&PredefinedMenuItem::about(app, None, None)?)
         .separator()
+        .item(&check_updates_item)
         .item(&settings_item)
         .separator()
         .item(&PredefinedMenuItem::services(app, None)?)
@@ -447,18 +543,21 @@ fn build_app_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wr
         .item(&PredefinedMenuItem::quit(app, None)?)
         .build()?;
 
-    let file_submenu = SubmenuBuilder::new(app, "File")
+    let file_submenu = SubmenuBuilder::new(app, if zh { "文件" } else { "File" })
         .item(&new_tab_item)
+        .item(&new_md_tab_item)
         .item(&open_file_item)
         .item(&open_folder_item)
         .separator()
         .item(&save_item)
         .item(&save_as_item)
         .separator()
+        .item(&export_submenu)
+        .separator()
         .item(&close_tab_item)
         .build()?;
 
-    let edit_submenu = SubmenuBuilder::new(app, "Edit")
+    let edit_submenu = SubmenuBuilder::new(app, if zh { "编辑" } else { "Edit" })
         .item(&PredefinedMenuItem::undo(app, None)?)
         .item(&PredefinedMenuItem::redo(app, None)?)
         .separator()
@@ -471,7 +570,7 @@ fn build_app_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wr
         .item(&replace_item)
         .build()?;
 
-    let view_submenu = SubmenuBuilder::new(app, "View")
+    let view_submenu = SubmenuBuilder::new(app, if zh { "视图" } else { "View" })
         .item(&toggle_sidebar_item)
         .separator()
         .item(&view_edit_item)
@@ -484,7 +583,7 @@ fn build_app_menu(app: &tauri::App) -> tauri::Result<tauri::menu::Menu<tauri::Wr
         .item(&zoom_reset_item)
         .build()?;
 
-    let window_submenu = SubmenuBuilder::new(app, "Window")
+    let window_submenu = SubmenuBuilder::new(app, if zh { "窗口" } else { "Window" })
         .item(&PredefinedMenuItem::minimize(app, None)?)
         .item(&PredefinedMenuItem::maximize(app, None)?)
         .separator()
@@ -509,10 +608,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(PendingOpenedPaths(Mutex::new(Vec::new())))
         .manage(Mutex::new(WatcherState::new()))
         .setup(|app| {
-            let menu = build_app_menu(app)?;
+            let menu = build_app_menu(app.handle(), "zh")?;
             app.set_menu(menu)?;
 
             app.on_menu_event(|app_handle, event| {
@@ -536,12 +637,16 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             read_text_file,
             write_text_file,
+            write_binary_file,
+            read_file_data_uri,
             is_directory,
             read_directory_tree,
             watch_file,
             unwatch_file,
             take_pending_opened_paths,
             save_clipboard_image,
+            open_external_url,
+            set_menu_locale,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Wisp");

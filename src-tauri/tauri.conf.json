@@ -15,9 +15,9 @@
         "label": "main",
         "title": "Wisp",
         "width": 1180,
-        "height": 760,
+        "height": 860,
         "minWidth": 680,
-        "minHeight": 440,
+        "minHeight": 500,
         "decorations": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
@@ -34,6 +34,7 @@
   },
   "bundle": {
     "active": true,
+    "createUpdaterArtifacts": true,
     "targets": ["dmg", "app"],
     "icon": [
       "icons/32x32.png",
@@ -59,5 +60,13 @@
         "role": "Editor"
       }
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZCNTA0NDM2MTNGNTYxODYKUldTR1lmVVROa1JRKzVtQXU5S25Wa3VaamJ6WStVMW9ROFNkbURTREVXYWNQMTlPUGVMaHpZRzYK",
+      "endpoints": [
+        "https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/latest.json"
+      ]
+    }
   }
 }

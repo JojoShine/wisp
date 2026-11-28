@@ -71,15 +71,20 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         run: npm ci || npm install
 
-      - name: Typecheck and build unsigned macOS DMG
+      - name: Typecheck and build unsigned macOS DMG & updater bundle
         if: steps.filter.outputs.run == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           npm run typecheck
-          npx tauri build --target ${{ matrix.target }} --bundles dmg
+          npx tauri build --target ${{ matrix.target }} --bundles dmg,app
 
-      - name: List generated DMG artifacts
+      - name: List generated bundle artifacts
         if: steps.filter.outputs.run == 'true'
-        run: ls -lh src-tauri/target/${{ matrix.target }}/release/bundle/dmg/
+        run: |
+          ls -lh src-tauri/target/${{ matrix.target }}/release/bundle/dmg/
+          ls -lh src-tauri/target/${{ matrix.target }}/release/bundle/macos/ || true
 
       - name: Upload DMG artifact
         if: steps.filter.outputs.run == 'true'
@@ -88,6 +93,16 @@ jobs:
           name: Wisp-${{ matrix.target }}-dmg
           path: src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
           if-no-files-found: error
+
+      - name: Upload Updater bundle artifact (when signing key is set)
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wisp-${{ matrix.target }}-updater
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz
+            src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz.sig
+          if-no-files-found: ignore
 
       - name: Attach DMG to GitHub Release (on v* tag push)
         if: steps.filter.outputs.run == 'true' && startsWith(github.ref, 'refs/tags/v')
@@ -105,3 +120,49 @@ jobs:
             ```
           files: |
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+
+  publish-oss:
+    name: Publish to Aliyun OSS
+    needs: build-macos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check OSS secrets configured
+        id: oss_check
+        env:
+          ALIYUN_OSS_BUCKET: ${{ secrets.ALIYUN_OSS_BUCKET }}
+        run: |
+          if [ -n "$ALIYUN_OSS_BUCKET" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "ALIYUN_OSS_BUCKET secret not set; skipping OSS publish."
+          fi
+
+      - name: Checkout repository
+        if: steps.oss_check.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: steps.oss_check.outputs.enabled == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download all build artifacts
+        if: steps.oss_check.outputs.enabled == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          path: oss-artifacts
+
+      - name: Upload DMG, updater bundles & latest.json to Aliyun OSS
+        if: steps.oss_check.outputs.enabled == 'true'
+        env:
+          ALIYUN_OSS_ACCESS_KEY_ID: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_ID }}
+          ALIYUN_OSS_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_SECRET }}
+          ALIYUN_OSS_BUCKET: ${{ secrets.ALIYUN_OSS_BUCKET }}
+          ALIYUN_OSS_ENDPOINT: ${{ secrets.ALIYUN_OSS_ENDPOINT }}
+          ALIYUN_OSS_PUBLIC_URL: ${{ secrets.ALIYUN_OSS_PUBLIC_URL }}
+          ALIYUN_OSS_PREFIX: ${{ secrets.ALIYUN_OSS_PREFIX }}
+          WISP_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+          ARTIFACTS_DIR: oss-artifacts
+        run: node scripts/upload-oss.mjs
