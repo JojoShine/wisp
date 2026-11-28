@@ -17,8 +17,20 @@ export type MarkdownViewMode = 'edit' | 'split' | 'preview';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type Locale = 'zh' | 'en';
 export type ExportFormat = 'pdf' | 'html' | 'png';
-export type SidebarTab = 'files' | 'outline';
+export type SidebarTab = 'files' | 'outline' | 'search';
 export type LineEnding = 'LF' | 'CRLF';
+
+export interface SearchLineMatch {
+  line: number;
+  col: number;
+  text: string;
+}
+
+export interface FileSearchResult {
+  path: string;
+  relativePath: string;
+  matches: SearchLineMatch[];
+}
 
 export interface CursorStats {
   line: number;

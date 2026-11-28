@@ -149,6 +149,7 @@ interface WispState {
   setTabLanguage: (id: string, language: FileLanguage) => void;
   openPaths: (paths: string[]) => Promise<void>;
   openFileFromDisk: (path: string) => Promise<void>;
+  openFileAndJumpToLine: (path: string, line: number) => Promise<void>;
   openFilePrompt: () => Promise<void>;
   openFolderFromDisk: (folderPath: string) => Promise<void>;
   openFolderPrompt: () => Promise<void>;
@@ -176,6 +177,8 @@ interface WispState {
   zoomFont: (delta: number | 'reset') => void;
   openFindBar: (showReplace: boolean) => void;
   closeFindBar: () => void;
+  openFolderSearch: () => void;
+  searchFocusTrigger: number;
   setSplitRatio: (ratio: number) => void;
   requestJumpToLine: (line: number) => void;
 }
@@ -206,6 +209,7 @@ export const useWispStore = create<WispState>((set, get) => ({
   toastMessage: null,
   findBarOpen: false,
   findBarShowReplace: false,
+  searchFocusTrigger: 0,
   splitRatio: 0.5,
   jumpToLineRequest: null,
 
@@ -319,6 +323,14 @@ export const useWispStore = create<WispState>((set, get) => ({
     } catch (err) {
       console.error('Failed to open file:', path, err);
     }
+  },
+
+  openFileAndJumpToLine: async (path, line) => {
+    await get().openFileFromDisk(path);
+    const activeTabId = get().activeTabId;
+    set({
+      jumpToLineRequest: { tabId: activeTabId, line, nonce: Date.now() },
+    });
   },
 
   openFilePrompt: async () => {
@@ -594,6 +606,12 @@ export const useWispStore = create<WispState>((set, get) => ({
   openFindBar: (showReplace) =>
     set({ findBarOpen: true, findBarShowReplace: showReplace }),
   closeFindBar: () => set({ findBarOpen: false }),
+  openFolderSearch: () =>
+    set((s) => ({
+      sidebarOpen: true,
+      sidebarTab: 'search',
+      searchFocusTrigger: s.searchFocusTrigger + 1,
+    })),
   setSplitRatio: (ratio) => set({ splitRatio: Math.max(0.25, Math.min(0.75, ratio)) }),
 
   requestJumpToLine: (line) => {

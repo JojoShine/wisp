@@ -19,6 +19,7 @@ export interface Translations {
   // Sidebar
   sidebarFiles: string;
   sidebarOutline: string;
+  sidebarSearch: string;
   refreshFolder: string;
   switchFolder: string;
   emptyFolder: string;
@@ -27,6 +28,10 @@ export interface Translations {
   plainTextNoOutline: string;
   noHeadings: string;
   lineTooltip: (line: number, text: string) => string;
+  searchFolderPlaceholder: string;
+  openFolderToSearch: string;
+  noSearchResults: string;
+  searchResultCount: (matches: number, files: number) => string;
 
   // StatusBar
   wordsUnit: string;
@@ -40,6 +45,7 @@ export interface Translations {
   findPlaceholder: string;
   replacePlaceholder: string;
   caseSensitive: string;
+  wholeWord: string;
   regex: string;
   invalidRegex: string;
   prevMatch: string;
@@ -122,6 +128,7 @@ const zh: Translations = {
 
   sidebarFiles: '文件',
   sidebarOutline: '大纲',
+  sidebarSearch: '搜索',
   refreshFolder: '刷新目录',
   switchFolder: '切换文件夹 (⌘⇧O)',
   emptyFolder: '文件夹为空',
@@ -130,6 +137,10 @@ const zh: Translations = {
   plainTextNoOutline: '当前为纯文本模式，无大纲结构',
   noHeadings: '暂无 Markdown 标题',
   lineTooltip: (line, text) => `第 ${line} 行：${text}`,
+  searchFolderPlaceholder: '在文件夹中搜索...',
+  openFolderToSearch: '请先打开一个文件夹以启用跨文件全局检索。',
+  noSearchResults: '未找到匹配内容',
+  searchResultCount: (m, f) => `${m} 处匹配（${f} 个文件）`,
 
   wordsUnit: '词',
   charsUnit: '字符',
@@ -141,6 +152,7 @@ const zh: Translations = {
   findPlaceholder: '查找...',
   replacePlaceholder: '替换为...',
   caseSensitive: '区分大小写',
+  wholeWord: '全词匹配',
   regex: '正则表达式',
   invalidRegex: '无效',
   prevMatch: '上一个 (⇧Enter)',
@@ -220,6 +232,7 @@ const en: Translations = {
 
   sidebarFiles: 'Files',
   sidebarOutline: 'Outline',
+  sidebarSearch: 'Search',
   refreshFolder: 'Refresh Folder',
   switchFolder: 'Switch Folder (⌘⇧O)',
   emptyFolder: 'Folder is empty',
@@ -228,6 +241,10 @@ const en: Translations = {
   plainTextNoOutline: 'No outline in Plain Text mode',
   noHeadings: 'No Markdown headings yet',
   lineTooltip: (line, text) => `Line ${line}: ${text}`,
+  searchFolderPlaceholder: 'Search in folder...',
+  openFolderToSearch: 'Open a folder first to search across files.',
+  noSearchResults: 'No matches found',
+  searchResultCount: (m, f) => `${m} matches in ${f} files`,
 
   wordsUnit: 'words',
   charsUnit: 'chars',
@@ -239,6 +256,7 @@ const en: Translations = {
   findPlaceholder: 'Find...',
   replacePlaceholder: 'Replace with...',
   caseSensitive: 'Match Case',
+  wholeWord: 'Match Whole Word',
   regex: 'Regular Expression',
   invalidRegex: 'Invalid',
   prevMatch: 'Previous (⇧Enter)',

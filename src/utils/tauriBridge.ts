@@ -4,7 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ask, open, save } from '@tauri-apps/plugin-dialog';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check, type Update } from '@tauri-apps/plugin-updater';
-import type { ExportFormat, FileTreeNode, LineEnding, Locale } from '../types';
+import type { ExportFormat, FileSearchResult, FileTreeNode, LineEnding, Locale } from '../types';
 
 export interface FileReadResult {
   path: string;
@@ -72,6 +72,23 @@ export async function isDirectoryPath(path: string): Promise<boolean> {
 export async function readDirectoryTree(root: string, maxDepth = 5): Promise<FileTreeNode[]> {
   if (!isTauriRuntime()) return [];
   return invoke<FileTreeNode[]>('read_directory_tree', { root, maxDepth });
+}
+
+export async function searchInDirectory(
+  root: string,
+  query: string,
+  caseSensitive: boolean,
+  wholeWord: boolean,
+  useRegex: boolean
+): Promise<FileSearchResult[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<FileSearchResult[]>('search_in_directory', {
+    root,
+    query,
+    caseSensitive,
+    wholeWord,
+    useRegex,
+  });
 }
 
 export async function watchFile(path: string): Promise<void> {

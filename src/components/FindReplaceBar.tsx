@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ChevronUp,
   Regex,
+  WholeWord,
   X,
 } from 'lucide-react';
 import {
@@ -39,6 +40,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
   const [searchText, setSearchText] = useState('');
   const [replaceText, setReplaceText] = useState('');
   const [caseSensitive, setCaseSensitive] = useState(false);
+  const [wholeWord, setWholeWord] = useState(false);
   const [regexp, setRegexp] = useState(false);
   const [matchInfo, setMatchInfo] = useState<{ current: number; total: number; invalidRegex: boolean }>({
     current: 0,
@@ -81,6 +83,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
       search: searchText,
       replace: replaceText,
       caseSensitive,
+      wholeWord,
       regexp,
     });
 
@@ -109,7 +112,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
     } catch {
       setMatchInfo({ current: 0, total: 0, invalidRegex: true });
     }
-  }, [editorView, open, searchText, replaceText, caseSensitive, regexp]);
+  }, [editorView, open, searchText, replaceText, caseSensitive, wholeWord, regexp]);
 
   // Clear highlight on close
   const handleClose = () => {
@@ -128,6 +131,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
       search: searchText,
       replace: replaceText,
       caseSensitive,
+      wholeWord,
       regexp,
     });
     if (!query.valid) return;
@@ -178,7 +182,7 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
       style={{
         top: 12,
         right: 16,
-        width: 356,
+        width: 378,
         backgroundColor: 'var(--bg-elevated)',
         border: '1px solid var(--border-subtle)',
         borderRadius: 10,
@@ -242,6 +246,21 @@ export const FindReplaceBar: React.FC<FindReplaceBarProps> = ({
             }}
           >
             <CaseSensitive size={14} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setWholeWord((v) => !v)}
+            title={t.wholeWord}
+            className="flex items-center justify-center rounded-[4px] ml-0.5 cursor-pointer"
+            style={{
+              width: 22,
+              height: 20,
+              color: wholeWord ? 'var(--icon-active)' : 'var(--icon-muted)',
+              backgroundColor: wholeWord ? 'var(--bg-active-item)' : 'transparent',
+            }}
+          >
+            <WholeWord size={14} />
           </button>
 
           <button

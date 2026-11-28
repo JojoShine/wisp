@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  CaseSensitive,
   ChevronDown,
   ChevronRight,
   FileCode2,
@@ -7,11 +8,15 @@ import {
   Folder,
   FolderOpen,
   RefreshCw,
+  Regex,
+  Search,
+  WholeWord,
 } from 'lucide-react';
 import { getTranslations } from '../i18n';
 import { useWispStore } from '../store/useWispStore';
-import type { FileTreeNode } from '../types';
+import type { FileSearchResult, FileTreeNode } from '../types';
 import { extractOutlineHeadings, getExtension, getFileName } from '../utils/fileTypes';
+import { searchInDirectory } from '../utils/tauriBridge';
 
 const MARKDOWN_EXTS = new Set(['md', 'markdown', 'mdx']);
 
@@ -117,25 +122,87 @@ export const Sidebar: React.FC = () => {
   const tabs = useWispStore((s) => s.tabs);
   const activeTabId = useWispStore((s) => s.activeTabId);
   const locale = useWispStore((s) => s.settings.locale);
-  const t = getTranslations(locale);
+  const searchFocusTrigger = useWispStore((s) => s.searchFocusTrigger);
 
   const setSidebarTab = useWispStore((s) => s.setSidebarTab);
   const setSidebarWidth = useWispStore((s) => s.setSidebarWidth);
   const openFolderPrompt = useWispStore((s) => s.openFolderPrompt);
   const refreshFolderTree = useWispStore((s) => s.refreshFolderTree);
   const openFileFromDisk = useWispStore((s) => s.openFileFromDisk);
+  const openFileAndJumpToLine = useWispStore((s) => s.openFileAndJumpToLine);
   const requestJumpToLine = useWispStore((s) => s.requestJumpToLine);
 
+  const t = getTranslations(locale);
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(() => new Set());
 
-  const activeTab = tabs.find((t) => t.id === activeTabId) ?? tabs[0];
+  // TextMate-style Folder Search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchCase, setSearchCase] = useState(false);
+  const [searchWord, setSearchWord] = useState(false);
+  const [searchRegex, setSearchRegex] = useState(false);
+  const [searchResults, setSearchResults] = useState<FileSearchResult[]>([]);
+  const [searchError, setSearchError] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const activeTab = tabs.find((item) => item.id === activeTabId) ?? tabs[0];
 
   const headings = useMemo(() => {
     if (!activeTab || !activeTab.isMarkdown) return [];
     return extractOutlineHeadings(activeTab.content);
   }, [activeTab]);
 
+  // Focus folder search input when triggered via Cmd+Shift+F
+  useEffect(() => {
+    if (sidebarOpen && sidebarTab === 'search') {
+      requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      });
+    }
+  }, [sidebarOpen, sidebarTab, searchFocusTrigger]);
+
+  // Debounced cross-file folder search in Rust
+  useEffect(() => {
+    if (!folderRoot || sidebarTab !== 'search') return;
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setSearchError(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const res = await searchInDirectory(
+            folderRoot,
+            searchQuery,
+            searchCase,
+            searchWord,
+            searchRegex
+          );
+          if (!cancelled) {
+            setSearchResults(res);
+            setSearchError(false);
+          }
+        } catch {
+          if (!cancelled) {
+            setSearchResults([]);
+            setSearchError(true);
+          }
+        }
+      })();
+    }, 160);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [folderRoot, sidebarTab, searchQuery, searchCase, searchWord, searchRegex]);
+
   if (!sidebarOpen) return null;
+
+  const totalMatches = searchResults.reduce((acc, f) => acc + f.matches.length, 0);
 
   const toggleDir = (path: string) => {
     setExpandedDirs((prev) => {
@@ -170,10 +237,10 @@ export const Sidebar: React.FC = () => {
         borderRight: '1px solid var(--border-hairline)',
       }}
     >
-      {/* Top 2-Tab Pill Switcher */}
+      {/* Top 3-Tab Pill Switcher (Files / Outline / Search) */}
       <div className="shrink-0" style={{ padding: '10px 12px 8px' }}>
         <div
-          className="grid grid-cols-2 rounded-[7px] p-[2px] gap-[2px]"
+          className="grid grid-cols-3 rounded-[7px] p-[2px] gap-[2px]"
           style={{
             height: 30,
             backgroundColor: 'var(--bg-pill-track)',
@@ -184,6 +251,7 @@ export const Sidebar: React.FC = () => {
             [
               { id: 'files', label: t.sidebarFiles },
               { id: 'outline', label: t.sidebarOutline },
+              { id: 'search', label: t.sidebarSearch },
             ] as const
           ).map((item) => {
             const selected = sidebarTab === item.id;
@@ -296,7 +364,7 @@ export const Sidebar: React.FC = () => {
             </div>
           )}
         </div>
-      ) : (
+      ) : sidebarTab === 'outline' ? (
         <div className="flex-1 overflow-y-auto px-2 pb-4 pt-1">
           {!activeTab?.isMarkdown ? (
             <div className="px-3 py-6 text-center text-[12.5px]" style={{ color: 'var(--text-muted)' }}>
@@ -334,6 +402,152 @@ export const Sidebar: React.FC = () => {
                 <span className="truncate">{heading.text}</span>
               </button>
             ))
+          )}
+        </div>
+      ) : (
+        /* TextMate-Style Folder Global Search Panel (⌘⇧F) */
+        <div className="flex flex-col flex-1 min-h-0">
+          {!folderRoot ? (
+            <div className="flex flex-col items-center justify-center flex-1 px-5 text-center gap-3">
+              <p className="text-[12.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                {t.openFolderToSearch}
+              </p>
+              <button
+                type="button"
+                onClick={() => void openFolderPrompt()}
+                className="px-3 py-1.5 rounded-[7px] text-[12.5px] font-medium cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-elevated)',
+                  color: 'var(--text-primary)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                {t.openFolder}
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="px-3 pb-2 shrink-0 space-y-1.5">
+                <div
+                  className="flex items-center rounded-[7px] px-2 gap-1"
+                  style={{
+                    height: 30,
+                    backgroundColor: 'var(--bg-canvas)',
+                    border: `1px solid ${searchError ? '#C25B4E' : 'var(--border-subtle)'}`,
+                  }}
+                >
+                  <Search size={13} style={{ color: 'var(--icon-muted)', flexShrink: 0 }} />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={t.searchFolderPlaceholder}
+                    className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px]"
+                    style={{ color: 'var(--text-primary)' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSearchCase((v) => !v)}
+                    title={t.caseSensitive}
+                    className="flex items-center justify-center rounded-[4px] cursor-pointer"
+                    style={{
+                      width: 20,
+                      height: 20,
+                      color: searchCase ? 'var(--icon-active)' : 'var(--icon-muted)',
+                      backgroundColor: searchCase ? 'var(--bg-active-item)' : 'transparent',
+                    }}
+                  >
+                    <CaseSensitive size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSearchWord((v) => !v)}
+                    title={t.wholeWord}
+                    className="flex items-center justify-center rounded-[4px] cursor-pointer"
+                    style={{
+                      width: 20,
+                      height: 20,
+                      color: searchWord ? 'var(--icon-active)' : 'var(--icon-muted)',
+                      backgroundColor: searchWord ? 'var(--bg-active-item)' : 'transparent',
+                    }}
+                  >
+                    <WholeWord size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSearchRegex((v) => !v)}
+                    title={t.regex}
+                    className="flex items-center justify-center rounded-[4px] cursor-pointer"
+                    style={{
+                      width: 20,
+                      height: 20,
+                      color: searchRegex ? 'var(--icon-active)' : 'var(--icon-muted)',
+                      backgroundColor: searchRegex ? 'var(--bg-active-item)' : 'transparent',
+                    }}
+                  >
+                    <Regex size={13} />
+                  </button>
+                </div>
+
+                {searchQuery.trim() && !searchError && (
+                  <div className="text-[11px] px-0.5" style={{ color: 'var(--text-muted)' }}>
+                    {searchResults.length === 0
+                      ? t.noSearchResults
+                      : t.searchResultCount(totalMatches, searchResults.length)}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 overflow-y-auto px-2 pb-4 space-y-2">
+                {searchResults.map((fileRes) => (
+                  <div key={fileRes.path}>
+                    <div
+                      className="flex items-center justify-between px-2 py-1 text-[11.5px] font-medium truncate"
+                      style={{ color: 'var(--text-primary)' }}
+                      title={fileRes.relativePath}
+                    >
+                      <span className="truncate">{fileRes.relativePath}</span>
+                      <span className="ml-2 shrink-0 text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                        {fileRes.matches.length}
+                      </span>
+                    </div>
+                    {fileRes.matches.map((m) => (
+                      <button
+                        key={`${fileRes.path}:${m.line}:${m.col}`}
+                        type="button"
+                        onClick={() => void openFileAndJumpToLine(fileRes.path, m.line)}
+                        className="w-full flex items-center gap-2 text-left rounded-[6px] px-2 transition-colors cursor-pointer"
+                        style={{
+                          height: 30,
+                          marginBottom: 1,
+                          fontSize: 12,
+                          color: 'var(--text-secondary)',
+                        }}
+                        onMouseEnter={(e) => {
+                          e.currentTarget.style.backgroundColor = 'var(--bg-hover)';
+                        }}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.style.backgroundColor = 'transparent';
+                        }}
+                      >
+                        <span
+                          className="shrink-0 text-[11px]"
+                          style={{
+                            minWidth: 26,
+                            color: 'var(--text-muted)',
+                            fontVariantNumeric: 'tabular-nums',
+                          }}
+                        >
+                          {m.line}
+                        </span>
+                        <span className="truncate">{m.text}</span>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}

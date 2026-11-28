@@ -28,6 +28,8 @@ import {
 } from '@codemirror/language';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import {
+  findNext,
+  findPrevious,
   highlightSelectionMatches,
   search,
   selectNextOccurrence,
@@ -267,6 +269,16 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
                 callbacksRef.current.onOpenFind(true);
                 return true;
               },
+            },
+            {
+              key: 'Mod-g',
+              run: findNext,
+              preventDefault: true,
+            },
+            {
+              key: 'Mod-Shift-g',
+              run: findPrevious,
+              preventDefault: true,
             },
             {
               key: 'Mod-d',

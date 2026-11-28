@@ -31,6 +31,22 @@ pub struct FileTreeNode {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SearchLineMatch {
+    pub line: usize,
+    pub col: usize,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileSearchResult {
+    pub path: String,
+    pub relative_path: String,
+    pub matches: Vec<SearchLineMatch>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct FileChangedPayload {
     path: String,
 }
@@ -194,6 +210,128 @@ fn read_directory_tree(
     }
     let _ = app.asset_protocol_scope().allow_directory(&pb, true);
     build_tree(&pb, 0, max_depth.unwrap_or(5))
+}
+
+fn collect_searchable_files(dir: &Path, depth: usize, max_depth: usize, out: &mut Vec<PathBuf>) {
+    if depth > max_depth || out.len() >= 1500 {
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries_vec: Vec<_> = entries.flatten().collect();
+    entries_vec.sort_by_key(|e| e.file_name());
+
+    for entry in entries_vec {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let is_dir = path.is_dir();
+        if should_skip_entry(&name, is_dir) {
+            continue;
+        }
+        if is_dir {
+            collect_searchable_files(&path, depth + 1, max_depth, out);
+        } else {
+            // Skip files larger than 2MB for snappy TextMate-like folder search
+            if let Ok(meta) = entry.metadata() {
+                if meta.len() <= 2 * 1024 * 1024 {
+                    out.push(path);
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+fn search_in_directory(
+    root: String,
+    query: String,
+    case_sensitive: bool,
+    whole_word: bool,
+    use_regex: bool,
+) -> Result<Vec<FileSearchResult>, String> {
+    let trimmed = query;
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let root_path = PathBuf::from(&root);
+    if !root_path.is_dir() {
+        return Err(format!("'{root}' is not a directory"));
+    }
+
+    let mut pattern = if use_regex {
+        trimmed
+    } else {
+        regex::escape(&trimmed)
+    };
+    if whole_word {
+        pattern = format!(r"\b(?:{pattern})\b");
+    }
+
+    let re = regex::RegexBuilder::new(&pattern)
+        .case_insensitive(!case_sensitive)
+        .build()
+        .map_err(|e| format!("Invalid regex: {e}"))?;
+
+    let mut files = Vec::new();
+    collect_searchable_files(&root_path, 0, 6, &mut files);
+
+    let mut results = Vec::new();
+    let mut total_matches = 0usize;
+    const MAX_TOTAL_MATCHES: usize = 500;
+
+    for file_path in files {
+        if total_matches >= MAX_TOTAL_MATCHES {
+            break;
+        }
+        let Ok(bytes) = fs::read(&file_path) else {
+            continue;
+        };
+        // Skip binary files (NUL byte in first 4KB)
+        let probe_len = bytes.len().min(4096);
+        if bytes[..probe_len].contains(&0) {
+            continue;
+        }
+        let Ok(content) = String::from_utf8(bytes) else {
+            continue;
+        };
+
+        let mut line_matches = Vec::new();
+        for (idx, line) in content.lines().enumerate() {
+            if let Some(m) = re.find(line) {
+                let preview = if line.len() > 200 {
+                    line.chars().take(200).collect::<String>()
+                } else {
+                    line.to_string()
+                };
+                line_matches.push(SearchLineMatch {
+                    line: idx + 1,
+                    col: line[..m.start()].chars().count() + 1,
+                    text: preview.trim().to_string(),
+                });
+                total_matches += 1;
+                if total_matches >= MAX_TOTAL_MATCHES || line_matches.len() >= 40 {
+                    break;
+                }
+            }
+        }
+
+        if !line_matches.is_empty() {
+            let relative_path = file_path
+                .strip_prefix(&root_path)
+                .unwrap_or(&file_path)
+                .to_string_lossy()
+                .into_owned();
+            results.push(FileSearchResult {
+                path: file_path.to_string_lossy().into_owned(),
+                relative_path,
+                matches: line_matches,
+            });
+        }
+    }
+
+    Ok(results)
 }
 
 #[tauri::command]
@@ -488,6 +626,10 @@ fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::M
         .id("find-replace")
         .accelerator("CmdOrCtrl+Alt+F")
         .build(app)?;
+    let find_in_folder_item = MenuItemBuilder::new(if zh { "在文件夹中查找..." } else { "Find in Folder..." })
+        .id("find-in-folder")
+        .accelerator("CmdOrCtrl+Shift+F")
+        .build(app)?;
 
     let toggle_sidebar_item = MenuItemBuilder::new(if zh { "切换侧边栏" } else { "Toggle Sidebar" })
         .id("toggle-sidebar")
@@ -568,6 +710,7 @@ fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::M
         .separator()
         .item(&find_item)
         .item(&replace_item)
+        .item(&find_in_folder_item)
         .build()?;
 
     let view_submenu = SubmenuBuilder::new(app, if zh { "视图" } else { "View" })
@@ -641,6 +784,7 @@ pub fn run() {
             read_file_data_uri,
             is_directory,
             read_directory_tree,
+            search_in_directory,
             watch_file,
             unwatch_file,
             take_pending_opened_paths,

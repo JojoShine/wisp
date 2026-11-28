@@ -172,6 +172,9 @@ export const App: React.FC = () => {
         case 'find-replace':
           store.openFindBar(true);
           break;
+        case 'find-in-folder':
+          store.openFolderSearch();
+          break;
         case 'toggle-sidebar':
           store.toggleSidebar();
           break;
@@ -298,6 +301,9 @@ export const App: React.FC = () => {
       } else if (key === 'l' && e.shiftKey) {
         e.preventDefault();
         store.toggleSidebar();
+      } else if (key === 'f' && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        store.openFolderSearch();
       } else if (key === '1' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         store.setTabViewMode('edit');
