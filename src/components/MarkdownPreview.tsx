@@ -2,11 +2,13 @@ import React, {
   forwardRef,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from 'react';
 import {
   getCachedLocalImageUri,
+  renderMarkdownDiagrams,
   renderMarkdownToHtml,
   setCachedLocalImageUri,
 } from '../utils/markdownRenderer';
@@ -48,6 +50,28 @@ export const MarkdownPreview = forwardRef<MarkdownPreviewHandle, MarkdownPreview
       () => renderMarkdownToHtml(content, docPath, enableKatex),
       [content, docPath, enableKatex]
     );
+
+    useLayoutEffect(() => {
+      const container = scrollRef.current;
+      if (!container?.querySelector('[data-mermaid]')) return;
+
+      const theme = document.documentElement;
+      let controller = new AbortController();
+      const render = () => {
+        void renderMarkdownDiagrams(container, theme.dataset.theme === 'dark', controller.signal);
+      };
+      const observer = new MutationObserver(() => {
+        controller.abort();
+        controller = new AbortController();
+        render();
+      });
+      observer.observe(theme, { attributes: true, attributeFilter: ['data-theme'] });
+      render();
+      return () => {
+        observer.disconnect();
+        controller.abort();
+      };
+    }, [html]);
 
     // Guarantee every local image loads cleanly in macOS WKWebView:
     // if asset:// fails for any reason (spaces, CJK, symlinks, new assets/), fall back transparently to Rust base64 data URI.

@@ -20,7 +20,7 @@ import {
   relaunchApp,
 } from '../utils/tauriBridge';
 
-const APP_VERSION = '0.1.4';
+const APP_VERSION = '0.1.5';
 
 const FONT_OPTIONS = [
   {

@@ -1,7 +1,7 @@
 {
   "name": "wisp",
   "private": true,
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "description": "Minimalist macOS plain-text and Markdown editor built with Tauri v2",
   "scripts": {
@@ -34,11 +34,13 @@
     "@tauri-apps/plugin-process": "^2.4.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "@tauri-apps/plugin-window-state": "^2.2.2",
+    "core-js": "3.51.0",
     "highlight.js": "^11.11.1",
     "katex": "^0.16.21",
     "lucide-react": "^0.487.0",
     "markdown-it": "^14.1.0",
     "markdown-it-task-lists": "^2.1.1",
+    "mermaid": "12.4.1",
     "modern-screenshot": "^4.7.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

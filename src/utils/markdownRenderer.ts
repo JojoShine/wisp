@@ -242,8 +242,9 @@ function createMarkdownInstance(enableKatex: boolean): MarkdownIt {
     }
 
     const encodedRaw = encodeURIComponent(rawCode);
+    const mermaidAttr = info === 'mermaid' ? ' data-mermaid' : '';
     return (
-      `<div class="wisp-code-block"${lineAttr}>` +
+      `<div class="wisp-code-block"${lineAttr}${mermaidAttr}>` +
       `<button type="button" class="wisp-code-copy" data-copy-code="${encodedRaw}">复制</button>` +
       `<pre><code class="hljs${info ? ` language-${escapeHtml(info)}` : ''}">${highlighted}</code></pre>` +
       `</div>\n`
@@ -299,4 +300,17 @@ export function renderMarkdownToHtml(
 ): string {
   const engine = enableKatex ? mdWithKatex : mdWithoutKatex;
   return engine.render(content, { docPath });
+}
+
+export async function renderMarkdownDiagrams(
+  container: HTMLElement,
+  dark: boolean,
+  signal?: AbortSignal
+): Promise<void> {
+  const blocks = container.querySelectorAll<HTMLElement>('[data-mermaid]');
+  if (blocks.length === 0 || signal?.aborted) return;
+
+  // The original code blocks stay visible if the Mermaid chunk fails to load.
+  const renderer = await import('./mermaidDiagrams').catch(() => null);
+  await renderer?.renderMermaidDiagrams(blocks, dark, signal);
 }

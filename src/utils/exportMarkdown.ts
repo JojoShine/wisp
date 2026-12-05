@@ -1,7 +1,7 @@
 import { domToBlob } from 'modern-screenshot';
 import type { ExportFormat, TabDocument } from '../types';
 import { resolveLocalImagePath } from './fileTypes';
-import { renderMarkdownToHtml } from './markdownRenderer';
+import { renderMarkdownDiagrams, renderMarkdownToHtml } from './markdownRenderer';
 import {
   printCurrentWindow,
   readFileDataUri,
@@ -15,10 +15,10 @@ function baseFileName(title: string): string {
 }
 
 /**
- * Replaces local/asset image URLs in rendered HTML with inline base64 data URIs
+ * Resolves Mermaid diagrams and replaces local/asset image URLs with inline data URIs
  * so exported HTML, PDF, and PNG canvases work 100% offline with zero CORS/taint issues.
  */
-async function inlineLocalImages(html: string, docPath: string | null): Promise<string> {
+async function prepareExportHtml(html: string, docPath: string | null, dark = false): Promise<string> {
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');
   const imgs = Array.from(doc.querySelectorAll('img'));
@@ -48,6 +48,7 @@ async function inlineLocalImages(html: string, docPath: string | null): Promise<
     }
   }
 
+  await renderMarkdownDiagrams(doc.body, dark);
   return doc.body.innerHTML;
 }
 
@@ -107,6 +108,7 @@ const STANDALONE_HTML_STYLES = `
   thead th { text-align: left; font-weight: 600; padding: 8px 12px; border-bottom: 1.5px solid var(--border-subtle); }
   tbody td { padding: 8px 12px; border-bottom: 1px solid var(--border-hairline); }
   img { max-width: 100%; height: auto; border-radius: 6px; margin: 0.9em 0; display: block; }
+  img.wisp-mermaid-diagram { margin-inline: auto; border-radius: 0; }
   hr { border: none; border-top: 1px solid var(--border-hairline); margin: 1.8em 0; }
   .wisp-math-block { margin: 1.2em 0; text-align: center; overflow-x: auto; }
   .hljs-keyword, .hljs-built_in, .hljs-name { color: var(--syn-keyword); }
@@ -127,7 +129,7 @@ export async function exportMarkdown(
   const title = baseFileName(tab.title);
 
   if (format === 'pdf') {
-    const inlinedHtml = await inlineLocalImages(rawHtml, tab.path);
+    const inlinedHtml = await prepareExportHtml(rawHtml, tab.path);
 
     // Reuse a persistent print-only surface (display:none on screen, display:block in @media print)
     // so macOS native print sheet always has rendered content without timer race conditions.
@@ -146,6 +148,8 @@ export async function exportMarkdown(
     article.innerHTML = inlinedHtml;
     surface.appendChild(article);
 
+    const diagrams = article.querySelectorAll<HTMLImageElement>('.wisp-mermaid-diagram');
+    await Promise.all(Array.from(diagrams, (image) => image.decode().catch(() => undefined)));
     await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
@@ -158,7 +162,7 @@ export async function exportMarkdown(
     const savePath = await saveExportDialog(`${title}.html`, 'html');
     if (!savePath) return false;
 
-    const inlinedHtml = await inlineLocalImages(rawHtml, tab.path);
+    const inlinedHtml = await prepareExportHtml(rawHtml, tab.path);
     const katexLink = enableKatex
       ? `<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/katex.min.css" />`
       : '';
@@ -187,7 +191,8 @@ export async function exportMarkdown(
   const savePath = await saveExportDialog(`${title}.png`, 'png');
   if (!savePath) return false;
 
-  const inlinedHtml = await inlineLocalImages(rawHtml, tab.path);
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const inlinedHtml = await prepareExportHtml(rawHtml, tab.path, dark);
   const rootStyle = getComputedStyle(document.documentElement);
   const bgColor = rootStyle.getPropertyValue('--bg-canvas').trim() || '#FAF9F5';
   const textColor = rootStyle.getPropertyValue('--text-primary').trim() || '#2B2A28';

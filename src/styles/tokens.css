@@ -470,6 +470,11 @@ body,
   display: block;
 }
 
+.wisp-prose img.wisp-mermaid-diagram {
+  margin-inline: auto;
+  border-radius: 0;
+}
+
 /* KaTeX Math Containers */
 .wisp-prose .wisp-math-block {
   margin: 1.2em 0;
