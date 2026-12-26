@@ -26,7 +26,7 @@
         '打开 .txt、.log、.yml、.json、.toml 等非 Markdown 文件时隐藏所有渲染控件；打开 .md 即刻浮现分屏同步与导出工具。',
       f2Title: 'TextMate 级文本检索',
       f2Desc:
-        '内置单文件正则/全词/大小写替换（⌘F / ⌘G）、多光标编辑（⌘D）以及 Rust 驱动的文件夹全局高速搜索（⌘⇧F）。',
+        '对齐 TextMate 检索体验：单文件正则/全词/选区内查找替换、多行与历史回溯、全选多光标（⌘D / ⌥Enter）、Rust 驱动文件夹全局检索与批量替换（⌘⇧F / Glob 过滤）及快速模糊找文件（⌘T）。',
       f3Title: '原生级预览与公式',
       f3Desc:
         '源码与预览按行号双向同步滚动，完整支持 GFM 表格、可点击复选框、代码高亮、KaTeX 数学公式与本地相对路径图片。',
@@ -35,16 +35,16 @@
         '一键导出原生高质量 PDF、内联本地图片的单文件离线 HTML，以及 2x Retina 高清长图 PNG，分享文档不跑版。',
       f5Title: '极简纸感 & 中英双语',
       f5Desc:
-        '暖白纸感与柔炭灰黑白灰美学随 macOS 系统自动切换，支持中英文界面与原生菜单栏一键切换，32px 透气侧边栏行高。',
+        '暖白纸感与柔炭灰黑白灰美学随系统浅深色自动切换，支持中英文界面与原生菜单栏一键切换，32px 透气侧边栏行高。',
       f6Title: '纯本地离线 & 在线升级',
       f6Desc:
-        '基于 Tauri v2 与 Rust 构建，安装包仅 ~4MB，零遥测、零云端上传；内置 Ed25519 验签的应用内一键在线更新。',
+        '基于 Tauri v2 与 Rust 构建，macOS 与 Windows 安装包均仅 ~4MB，零遥测、零云端上传；内置 Ed25519 验签的应用内一键在线更新。',
       shortcutsTitle: '为键盘而生的流畅感。',
-      shortcutsSub: '遵循 macOS 原生直觉，双手无需离开键盘即可完成一切操作。',
+      shortcutsSub: '遵循原生直觉（macOS 使用 ⌘，Windows 使用 Ctrl），双手无需离开键盘即可完成一切操作。',
       sk1: '源码 / 分屏 / 纯阅读',
       sk2: '查找 / 替换 / 下一条',
-      sk3: '文件夹全局检索',
-      sk4: '多光标选中下一匹配',
+      sk3: '文件夹全局检索与替换',
+      sk4: '多光标 / 快速打开文件',
       sk5: '展开 / 收起侧边栏',
       sk6: '新建纯文本 / Markdown',
       sk7: '截图粘贴自动存入 assets/',
@@ -60,9 +60,12 @@
       oneLineTitle: 'macOS 终端一键免拦截安装（推荐）',
       oneLineDesc:
         '自动识别 Apple Silicon / Intel 芯片，下载最新 DMG 安装至「应用程序」并直接启动，全程不触发 macOS 隔离拦截：',
-      installTipTitle: '首次打开安全提示（macOS 15+ / Windows）',
+      installTipTitle: 'macOS 手动下载 DMG 首次打开提示（macOS 15+）',
       installTipDesc:
-        'macOS 手动下载未公证 DMG 后执行一次下方命令即可永久解除隔离；Windows 如遇 SmartScreen 拦截，点击「更多信息」→「仍要运行」即可。',
+        '浏览器下载的未公证 DMG 会被 macOS 标记隔离（可能提示“已损坏”且隐私与安全性中无“仍要打开”），拖入应用程序后执行一次以下命令即可永久解除：',
+      winTipTitle: 'Windows 安装与升级说明（Windows 10 / 11 x64）',
+      winTipDesc:
+        '下载 Wisp_x64-setup.exe 双击即可免管理员安装，系统自动使用内置 WebView2 运行并支持应用内一键在线升级；未签名安装包首次运行如遇 SmartScreen 提示，点击「更多信息」→「仍要运行」即可。',
       copyCmd: '复制',
       copiedCmd: '已复制',
       footerTagline: 'Minimalist Text & Markdown Editor for macOS & Windows',
@@ -86,13 +89,13 @@
         'Click the tabs (architecture.md / server.log) or view buttons above to try the context-aware UI',
       featuresTitle: 'Restrained, never limited.',
       featuresSub:
-        'TextMate agility and MWeb Pro typography unified inside a 4 MB native macOS app.',
+        'TextMate agility and MWeb Pro typography unified inside a 4 MB native desktop app.',
       f1Title: 'Context-Aware Interface',
       f1Desc:
         'Opening .txt, .log, .yml, .json, or .toml hides all preview chrome for pure focus; opening .md activates split preview and export.',
       f2Title: 'TextMate-Grade Search',
       f2Desc:
-        'Floating Regex / Whole Word / Case find & replace (⌘F / ⌘G), multi-cursor editing (⌘D), and Rust-powered folder search (⌘⇧F).',
+        'Regex / Whole Word / In-Selection find & replace with history, multi-cursor Find All (⌘D / ⌥Enter), Rust-powered folder search & replace with Glob filters (⌘⇧F), and fuzzy Go to File (⌘T).',
       f3Title: 'Native Preview & Math',
       f3Desc:
         'Bidirectional line-synced scrolling, full GFM tables, interactive checkboxes, syntax highlighting, KaTeX equations, and local images.',
@@ -101,16 +104,16 @@
         'Export crisp native PDFs, self-contained offline HTML with inlined images, or 2x Retina long PNG images in one click.',
       f5Title: 'Warm Paper & Bilingual',
       f5Desc:
-        'Warm paper light mode and soft charcoal dark mode follow macOS automatically, with instant Chinese/English UI and menu switching.',
+        'Warm paper light mode and soft charcoal dark mode follow your OS theme automatically, with instant Chinese/English UI and native menu switching.',
       f6Title: 'Local-First & Auto Updates',
       f6Desc:
-        'Powered by Tauri v2 and Rust. ~4 MB installer, zero telemetry, and Ed25519-verified one-click in-app updates via Aliyun OSS.',
+        'Powered by Tauri v2 and Rust for macOS & Windows. ~4 MB installer, zero telemetry, and Ed25519-verified one-click in-app updates via Aliyun OSS.',
       shortcutsTitle: 'Built for keyboard flow.',
-      shortcutsSub: 'Native macOS shortcuts so your hands never leave the home row.',
+      shortcutsSub: 'Native macOS (⌘) & Windows (Ctrl) shortcuts so your hands never leave the home row.',
       sk1: 'Source / Split / Preview',
       sk2: 'Find / Replace / Next',
-      sk3: 'Find in Folder',
-      sk4: 'Multi-Cursor Next Match',
+      sk3: 'Find & Replace in Folder',
+      sk4: 'Multi-Cursor / Go to File',
       sk5: 'Toggle Sidebar',
       sk6: 'New Plain Text / Markdown',
       sk7: 'Paste Screenshot to assets/',
@@ -126,9 +129,12 @@
       oneLineTitle: 'macOS One-Line Terminal Install (Recommended · No Gatekeeper Prompt)',
       oneLineDesc:
         'Auto-detects Apple Silicon or Intel, downloads the latest DMG into Applications, and launches Wisp cleanly without browser quarantine:',
-      installTipTitle: 'First-Launch Security Tip (macOS 15+ / Windows)',
+      installTipTitle: 'macOS Manual DMG First-Launch Tip (macOS 15+)',
       installTipDesc:
-        'On macOS 15+, drag Wisp.app to Applications and run the command below once. On Windows SmartScreen, click "More info" → "Run anyway".',
+        'Browser-downloaded unsigned DMGs receive a quarantine flag on macOS 15+ (hiding "Open Anyway"). Drag Wisp.app to Applications and run once:',
+      winTipTitle: 'Windows Installation & Auto-Updates (Windows 10 / 11 x64)',
+      winTipDesc:
+        'Run Wisp_x64-setup.exe for a per-user install (no admin required) with built-in WebView2 and in-app updates. If Windows SmartScreen appears for the unsigned installer, click "More info" → "Run anyway".',
       copyCmd: 'Copy',
       copiedCmd: 'Copied',
       footerTagline: 'Minimalist Text & Markdown Editor for macOS & Windows',

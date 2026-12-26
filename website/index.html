@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Wisp — 专为 macOS 打造的极简纯文本与 Markdown 编辑器</title>
-  <meta name="description" content="Wisp 是一款专为 macOS 打造的极简纯文本与 Markdown 编辑器。融合 TextMate 的轻快检索与 MWeb Pro 的优雅预览，双击即开、纯本地离线、仅 4MB。" />
+  <title>Wisp — 专为 macOS &amp; Windows 打造的极简纯文本与 Markdown 编辑器</title>
+  <meta name="description" content="Wisp 是一款专为 macOS 与 Windows 打造的极简纯文本与 Markdown 编辑器。融合 TextMate 的轻快检索与 MWeb Pro 的优雅预览，双击即开、纯本地离线、仅 4MB。" />
   <link rel="icon" type="image/png" href="./icon.png" />
   <link rel="stylesheet" href="./style.css" />
   <script>
@@ -22,7 +22,7 @@
       <a href="#" class="brand">
         <img src="./icon.png" alt="Wisp" class="brand-icon" />
         <span class="brand-name">Wisp</span>
-        <span class="version-badge" id="nav-version">v0.1.0</span>
+        <span class="version-badge" id="nav-version">v0.1.6</span>
       </a>
 
       <nav class="nav-links" aria-label="Navigation">
@@ -51,12 +51,12 @@
       <div class="container">
         <div class="hero-eyebrow">
           <span class="eyebrow-dot"></span>
-          <span data-i18n="heroEyebrow">macOS 11+ · Apple Silicon &amp; Intel · 仅 ~4 MB</span>
+          <span data-i18n="heroEyebrow">macOS 11+ &amp; Windows 10/11 · 仅 ~4 MB</span>
         </div>
 
         <h1 class="hero-title" data-i18n="heroTitle">轻如薄纸，快如直觉。</h1>
         <p class="hero-subtitle" data-i18n="heroSubtitle">
-          专为 macOS 打造的极简纯文本与 Markdown 编辑器。融合 TextMate 的轻快检索与 MWeb Pro 的优雅阅读排版，双击即开、无建库束缚。
+          专为 macOS 与 Windows 打造的极简纯文本与 Markdown 编辑器。融合 TextMate 的轻快检索与 MWeb Pro 的优雅阅读排版，双击即开、无建库束缚。
         </p>
 
         <div class="hero-actions">
@@ -73,7 +73,7 @@
         </div>
 
         <p class="hero-meta">
-          <span id="hero-version-text">v0.1.0</span> · <span data-i18n="heroMeta">免费开源 · 纯本地离线 · 支持应用内在线升级</span>
+          <span id="hero-version-text">v0.1.6</span> · <span data-i18n="heroMeta">免费开源 · 纯本地离线 · 支持应用内在线升级</span>
         </p>
 
         <!-- Interactive Wisp macOS Window Showcase -->
@@ -235,8 +235,8 @@
         <div class="shortcut-grid">
           <div class="shortcut-item"><span data-i18n="sk1">源码 / 分屏 / 纯阅读</span><kbd>⌘ 1 / 2 / 3</kbd></div>
           <div class="shortcut-item"><span data-i18n="sk2">查找 / 替换 / 下一条</span><kbd>⌘F · ⌘⌥F · ⌘G</kbd></div>
-          <div class="shortcut-item"><span data-i18n="sk3">文件夹全局检索</span><kbd>⌘ ⇧ F</kbd></div>
-          <div class="shortcut-item"><span data-i18n="sk4">多光标选中下一匹配</span><kbd>⌘ D</kbd></div>
+          <div class="shortcut-item"><span data-i18n="sk3">文件夹全局检索与替换</span><kbd>⌘ ⇧ F</kbd></div>
+          <div class="shortcut-item"><span data-i18n="sk4">多光标 / 快速打开文件</span><kbd>⌘D · ⌘T</kbd></div>
           <div class="shortcut-item"><span data-i18n="sk5">展开 / 收起侧边栏</span><kbd>⌘ ⇧ L</kbd></div>
           <div class="shortcut-item"><span data-i18n="sk6">新建纯文本 / Markdown</span><kbd>⌘N · ⌘⇧N</kbd></div>
           <div class="shortcut-item"><span data-i18n="sk7">截图粘贴自动存入 assets/</span><kbd>⌘ V</kbd></div>
@@ -312,12 +312,20 @@
         <!-- Gatekeeper Tip for Manual DMG -->
         <div class="install-note">
           <div class="install-note-head">
-            <strong data-i18n="installTipTitle">手动下载 DMG 首次打开提示（macOS 15+）</strong>
+            <strong data-i18n="installTipTitle">macOS 手动下载 DMG 首次打开提示（macOS 15+）</strong>
             <span data-i18n="installTipDesc">浏览器下载的未公证 DMG 会被 macOS 标记隔离（可能提示“已损坏”且隐私与安全性中无“仍要打开”），拖入应用程序后执行一次以下命令即可永久解除：</span>
           </div>
           <div class="cmd-box">
             <code id="xattr-cmd">xattr -cr /Applications/Wisp.app</code>
             <button type="button" id="copy-cmd-btn" class="copy-btn" data-i18n="copyCmd">复制</button>
+          </div>
+        </div>
+
+        <!-- Windows Install & SmartScreen Note -->
+        <div class="install-note">
+          <div class="install-note-head" style="margin-bottom: 0;">
+            <strong data-i18n="winTipTitle">Windows 安装与升级说明（Windows 10 / 11 x64）</strong>
+            <span data-i18n="winTipDesc">下载 Wisp_x64-setup.exe 双击即可免管理员安装，系统自动使用内置 WebView2 运行并支持应用内一键在线升级；未签名安装包首次运行如遇 SmartScreen 提示，点击「更多信息」→「仍要运行」即可。</span>
           </div>
         </div>
       </div>
@@ -326,7 +334,7 @@
 
   <footer class="footer">
     <div class="footer-inner">
-      <span>Wisp &nbsp;·&nbsp; <span data-i18n="footerTagline">Minimalist macOS Text &amp; Markdown Editor</span></span>
+      <span>Wisp &nbsp;·&nbsp; <span data-i18n="footerTagline">Minimalist Text &amp; Markdown Editor for macOS &amp; Windows</span></span>
       <div class="footer-links">
         <a href="https://github.com/JojoShine/wisp/releases" target="_blank" rel="noopener noreferrer" data-i18n="releases">历史版本</a>
         <a href="https://github.com/JojoShine/wisp" target="_blank" rel="noopener noreferrer">GitHub</a>
