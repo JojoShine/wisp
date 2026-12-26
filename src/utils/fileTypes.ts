@@ -38,6 +38,11 @@ export function getLanguageOption(language: FileLanguage): LanguageOption {
   );
 }
 
+export function isMacOS(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  return /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent);
+}
+
 export function getFileName(path: string | null, fallback = 'Untitled.md'): string {
   if (!path) return fallback;
   const parts = path.split(/[/\\]/);
@@ -184,21 +189,58 @@ export function resolveLocalImagePath(docPath: string | null, src: string): stri
   if (/^(https?:|data:|blob:|asset:|mailto:)/i.test(src)) {
     return null;
   }
-  const withoutFileScheme = src.startsWith('file://') ? src.slice('file://'.length) : src;
+  let withoutFileScheme = src;
+  if (withoutFileScheme.startsWith('file://')) {
+    withoutFileScheme = withoutFileScheme.slice('file://'.length);
+    if (/^\/[A-Za-z]:/.test(withoutFileScheme)) {
+      withoutFileScheme = withoutFileScheme.slice(1);
+    }
+  }
   let cleanSrc = withoutFileScheme.split('?')[0].split('#')[0];
   try {
     cleanSrc = decodeURIComponent(cleanSrc);
   } catch {
     // Keep raw string if malformed percent-encoding
   }
-  if (cleanSrc.startsWith('/')) {
+  if (cleanSrc.startsWith('/') || /^[A-Za-z]:[/\\]/.test(cleanSrc) || cleanSrc.startsWith('\\\\')) {
     return cleanSrc;
   }
   const baseDir = getDirName(docPath);
   if (!baseDir) return null;
 
+  const isWinDrive = /^[A-Za-z]:/.test(baseDir);
+  const isUnc = baseDir.startsWith('\\\\');
+  const relParts = cleanSrc.split(/[/\\]/);
+
+  if (isWinDrive) {
+    const drive = baseDir.slice(0, 2);
+    const rest = baseDir.slice(2).split(/[/\\]/).filter(Boolean);
+    for (const part of relParts) {
+      if (!part || part === '.') continue;
+      if (part === '..') {
+        rest.pop();
+      } else {
+        rest.push(part);
+      }
+    }
+    return `${drive}\\${rest.join('\\')}`;
+  }
+
+  if (isUnc) {
+    const parts = baseDir.slice(2).split(/[/\\]/).filter(Boolean);
+    const rootLen = Math.min(2, parts.length);
+    for (const part of relParts) {
+      if (!part || part === '.') continue;
+      if (part === '..') {
+        if (parts.length > rootLen) parts.pop();
+      } else {
+        parts.push(part);
+      }
+    }
+    return `\\\\${parts.join('\\')}`;
+  }
+
   const baseParts = baseDir.split('/').filter(Boolean);
-  const relParts = cleanSrc.split('/');
   for (const part of relParts) {
     if (!part || part === '.') continue;
     if (part === '..') {

@@ -1,20 +1,21 @@
 (function () {
   const OSS_BASE = 'https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp';
-  const FALLBACK_VERSION = '0.1.5';
+  const FALLBACK_VERSION = '0.1.6';
 
   const I18N = {
     zh: {
-      title: 'Wisp — 专为 macOS 打造的极简纯文本与 Markdown 编辑器',
+      title: 'Wisp — 专为 macOS & Windows 打造的极简纯文本与 Markdown 编辑器',
       navFeatures: '核心特性',
       navShortcuts: '快捷键',
       navDownload: '下载安装',
       navGetWisp: '下载',
-      heroEyebrow: 'macOS 11+ · Apple Silicon & Intel · 仅 ~4 MB',
+      heroEyebrow: 'macOS 11+ & Windows 10/11 · 仅 ~4 MB',
       heroTitle: '轻如薄纸，快如直觉。',
       heroSubtitle:
-        '专为 macOS 打造的极简纯文本与 Markdown 编辑器。融合 TextMate 的轻快检索与 MWeb Pro 的优雅阅读排版，双击即开、无建库束缚。',
+        '专为 macOS 与 Windows 打造的极简纯文本与 Markdown 编辑器。融合 TextMate 的轻快检索与 MWeb Pro 的优雅阅读排版，双击即开、无建库束缚。',
       dlArm64: '下载 Apple Silicon (M 芯片)',
-      dlX64: '下载 Intel 芯片',
+      dlX64: '下载 Intel Mac',
+      dlWinX64: '下载 Windows (x64)',
       heroMeta: '免费开源 · 纯本地离线 · 支持应用内在线升级',
       showcaseHint:
         '试试点击上方窗口的标签页（architecture.md / server.log）与视图图标，体验自适应界面',
@@ -49,34 +50,37 @@
       sk7: '截图粘贴自动存入 assets/',
       sk8: '打开偏好设置',
       downloadTitle: '开始使用 Wisp',
-      downloadSub: '选择对应你的 Mac 芯片架构下载安装包，完全免费且纯本地运行。',
+      downloadSub: '选择对应你的系统与架构下载安装包，完全免费且纯本地运行。',
       armChipDesc: 'M1 / M2 / M3 / M4 系列 Mac',
       intelChipDesc: 'x86_64 架构 Mac',
+      winChipDesc: 'Windows 10 / 11 (64 位)',
       recommended: '推荐',
       downloadDmg: '下载 DMG 安装包',
-      oneLineTitle: '终端一键免拦截安装（推荐）',
+      downloadExe: '下载 EXE 安装包',
+      oneLineTitle: 'macOS 终端一键免拦截安装（推荐）',
       oneLineDesc:
         '自动识别 Apple Silicon / Intel 芯片，下载最新 DMG 安装至「应用程序」并直接启动，全程不触发 macOS 隔离拦截：',
-      installTipTitle: '手动下载 DMG 首次打开提示（macOS 15+）',
+      installTipTitle: '首次打开安全提示（macOS 15+ / Windows）',
       installTipDesc:
-        '浏览器下载的未公证 DMG 会被 macOS 标记隔离（可能提示“已损坏”且隐私与安全性中无“仍要打开”），拖入应用程序后执行一次以下命令即可永久解除：',
+        'macOS 手动下载未公证 DMG 后执行一次下方命令即可永久解除隔离；Windows 如遇 SmartScreen 拦截，点击「更多信息」→「仍要运行」即可。',
       copyCmd: '复制',
       copiedCmd: '已复制',
-      footerTagline: 'Minimalist macOS Text & Markdown Editor',
+      footerTagline: 'Minimalist Text & Markdown Editor for macOS & Windows',
       releases: '历史版本',
     },
     en: {
-      title: 'Wisp — Minimalist Plain-Text & Markdown Editor for macOS',
+      title: 'Wisp — Minimalist Plain-Text & Markdown Editor for macOS & Windows',
       navFeatures: 'Features',
       navShortcuts: 'Shortcuts',
       navDownload: 'Download',
       navGetWisp: 'Download',
-      heroEyebrow: 'macOS 11+ · Apple Silicon & Intel · ~4 MB',
+      heroEyebrow: 'macOS 11+ & Windows 10/11 · ~4 MB',
       heroTitle: 'Light as paper. Fast as thought.',
       heroSubtitle:
-        'A minimalist plain-text and Markdown editor crafted for macOS. Blending TextMate speed and search with MWeb Pro reading elegance — zero vault lock-in.',
+        'A minimalist plain-text and Markdown editor crafted for macOS and Windows. Blending TextMate speed and search with MWeb Pro reading elegance — zero vault lock-in.',
       dlArm64: 'Download for Apple Silicon',
       dlX64: 'Download for Intel Mac',
+      dlWinX64: 'Download for Windows (x64)',
       heroMeta: 'Free & Open Source · 100% Local · In-App Auto Updates',
       showcaseHint:
         'Click the tabs (architecture.md / server.log) or view buttons above to try the context-aware UI',
@@ -111,21 +115,23 @@
       sk6: 'New Plain Text / Markdown',
       sk7: 'Paste Screenshot to assets/',
       sk8: 'Open Settings',
-      downloadTitle: 'Get Wisp for macOS',
-      downloadSub: 'Choose your Mac architecture. Free, lightweight, and 100% offline.',
+      downloadTitle: 'Get Wisp',
+      downloadSub: 'Choose your platform and architecture. Free, lightweight, and 100% offline.',
       armChipDesc: 'M1 / M2 / M3 / M4 Macs',
       intelChipDesc: 'x86_64 Intel Macs',
+      winChipDesc: 'Windows 10 / 11 (64-bit)',
       recommended: 'Recommended',
       downloadDmg: 'Download DMG',
-      oneLineTitle: 'One-Line Terminal Install (Recommended · No Gatekeeper Prompt)',
+      downloadExe: 'Download Installer',
+      oneLineTitle: 'macOS One-Line Terminal Install (Recommended · No Gatekeeper Prompt)',
       oneLineDesc:
         'Auto-detects Apple Silicon or Intel, downloads the latest DMG into Applications, and launches Wisp cleanly without browser quarantine:',
-      installTipTitle: 'Manual DMG First-Launch Tip (macOS 15+)',
+      installTipTitle: 'First-Launch Security Tip (macOS 15+ / Windows)',
       installTipDesc:
-        'Browser-downloaded unsigned DMGs receive a quarantine flag on macOS 15+ (hiding "Open Anyway"). Drag Wisp.app to Applications and run once:',
+        'On macOS 15+, drag Wisp.app to Applications and run the command below once. On Windows SmartScreen, click "More info" → "Run anyway".',
       copyCmd: 'Copy',
       copiedCmd: 'Copied',
-      footerTagline: 'Minimalist macOS Text & Markdown Editor',
+      footerTagline: 'Minimalist Text & Markdown Editor for macOS & Windows',
       releases: 'Releases',
     },
   };
@@ -232,8 +238,9 @@
     const clean = String(ver || FALLBACK_VERSION).replace(/^v/, '');
     const armUrl = `${OSS_BASE}/v${clean}/Wisp_${clean}_aarch64.dmg`;
     const x64Url = `${OSS_BASE}/v${clean}/Wisp_${clean}_x64.dmg`;
+    const winUrl = `${OSS_BASE}/v${clean}/Wisp_${clean}_x64-setup.exe`;
 
-    ['nav-version', 'hero-version-text', 'card-ver-arm64', 'card-ver-x64'].forEach((id) => {
+    ['nav-version', 'hero-version-text', 'card-ver-arm64', 'card-ver-x64', 'card-ver-win64'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.textContent = `v${clean}`;
     });
@@ -244,6 +251,10 @@
     ['hero-dl-x64', 'card-dl-x64'].forEach((id) => {
       const el = document.getElementById(id);
       if (el) el.setAttribute('href', x64Url);
+    });
+    ['hero-dl-win64', 'card-dl-win64'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.setAttribute('href', winUrl);
     });
   }
 

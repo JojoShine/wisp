@@ -20,20 +20,24 @@ import {
   relaunchApp,
 } from '../utils/tauriBridge';
 
-const APP_VERSION = '0.1.5';
+const APP_VERSION = '0.1.6';
 
 const FONT_OPTIONS = [
   {
     label: 'SF Mono',
-    value: '"SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace',
+    value: '"SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, Menlo, monospace',
   },
   {
     label: 'JetBrains Mono',
-    value: '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace',
+    value: '"JetBrains Mono", "SF Mono", "Cascadia Mono", Consolas, ui-monospace, Menlo, monospace',
+  },
+  {
+    label: 'Cascadia Mono',
+    value: '"Cascadia Mono", Consolas, "SF Mono", ui-monospace, monospace',
   },
   {
     label: 'Menlo',
-    value: 'Menlo, "SF Mono", ui-monospace, monospace',
+    value: 'Menlo, "SF Mono", Consolas, ui-monospace, monospace',
   },
 ];
 

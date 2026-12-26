@@ -1,4 +1,8 @@
 import type { Locale } from '../types';
+import { isMacOS } from '../utils/fileTypes';
+
+const MOD = isMacOS() ? '⌘' : 'Ctrl+';
+const SHIFT = isMacOS() ? '⇧' : 'Shift+';
 
 export interface Translations {
   // TitleBar
@@ -31,9 +35,25 @@ export interface Translations {
   noHeadings: string;
   lineTooltip: (line: number, text: string) => string;
   searchFolderPlaceholder: string;
+  replaceFolderPlaceholder: string;
+  includeGlobPlaceholder: string;
+  excludeGlobPlaceholder: string;
+  toggleFileFilters: string;
+  replaceAllInFolder: string;
+  replaceInFile: string;
+  confirmFolderReplaceTitle: string;
+  confirmFolderReplace: (matches: number, files: number) => string;
+  folderReplaceDone: (replacements: number, files: number) => string;
   openFolderToSearch: string;
   noSearchResults: string;
-  searchResultCount: (matches: number, files: number) => string;
+  searchResultCount: (matches: number, files: number, truncated?: boolean) => string;
+
+  // Quick Open (Go to File)
+  quickOpenPlaceholder: string;
+  quickOpenNoFiles: string;
+  quickOpenOpenTabs: string;
+  quickOpenProjectFiles: string;
+  quickOpenHint: string;
 
   // StatusBar
   wordsUnit: string;
@@ -49,6 +69,9 @@ export interface Translations {
   caseSensitive: string;
   wholeWord: string;
   regex: string;
+  inSelection: string;
+  selectAllMatches: string;
+  useSelectionForFindToast: (term: string) => string;
   invalidRegex: string;
   prevMatch: string;
   nextMatch: string;
@@ -114,8 +137,8 @@ export interface Translations {
 }
 
 const zh: Translations = {
-  toggleSidebar: '切换侧边栏 (⌘⇧L)',
-  newTabTitle: '新建文档 (⌘N 纯文本 · ⌘⇧N Markdown)',
+  toggleSidebar: `切换侧边栏 (${MOD}${SHIFT}L)`,
+  newTabTitle: `新建文档 (${MOD}N 纯文本 · ${MOD}${SHIFT}N Markdown)`,
   closeTab: (title) => `关闭 ${title}`,
   viewEdit: '源码编辑',
   viewSplit: '分屏同步',
@@ -132,7 +155,7 @@ const zh: Translations = {
   sidebarOutline: '大纲',
   sidebarSearch: '搜索',
   refreshFolder: '刷新目录',
-  switchFolder: '切换文件夹 (⌘⇧O)',
+  switchFolder: `切换文件夹 (${MOD}${SHIFT}O)`,
   closeFolder: '关闭文件夹',
   emptyFolder: '文件夹为空',
   noFolderHint: '尚未打开文件夹，可直接拖入目录或点击下方按钮浏览本地文件。',
@@ -142,9 +165,25 @@ const zh: Translations = {
   noHeadings: '暂无 Markdown 标题',
   lineTooltip: (line, text) => `第 ${line} 行：${text}`,
   searchFolderPlaceholder: '在文件夹中搜索...',
+  replaceFolderPlaceholder: '全部替换为...',
+  includeGlobPlaceholder: '包含文件，如 *.md, src/**',
+  excludeGlobPlaceholder: '排除文件，如 dist/**, *.min.js',
+  toggleFileFilters: '文件通配符过滤 (Glob)',
+  replaceAllInFolder: '全部替换',
+  replaceInFile: '替换此文件',
+  confirmFolderReplaceTitle: '确认跨文件替换',
+  confirmFolderReplace: (m, f) => `将在 ${f} 个文件中替换约 ${m} 处匹配并直接写入磁盘，确定继续吗？`,
+  folderReplaceDone: (r, f) => `已在 ${f} 个文件中替换 ${r} 处`,
   openFolderToSearch: '请先打开一个文件夹以启用跨文件全局检索。',
   noSearchResults: '未找到匹配内容',
-  searchResultCount: (m, f) => `${m} 处匹配（${f} 个文件）`,
+  searchResultCount: (m, f, truncated) =>
+    `${m}${truncated ? '+' : ''} 处匹配（${f} 个文件${truncated ? ' · 已截断' : ''}）`,
+
+  quickOpenPlaceholder: '快速打开文件（支持模糊匹配）...',
+  quickOpenNoFiles: '未找到匹配文件',
+  quickOpenOpenTabs: '已打开标签',
+  quickOpenProjectFiles: '项目文件',
+  quickOpenHint: '↑↓ 选择 · Enter 打开 · Esc 关闭',
 
   wordsUnit: '词',
   charsUnit: '字符',
@@ -157,9 +196,12 @@ const zh: Translations = {
   replacePlaceholder: '替换为...',
   caseSensitive: '区分大小写',
   wholeWord: '全词匹配',
-  regex: '正则表达式',
+  regex: '正则表达式（支持 $1 捕获组与 \\n）',
+  inSelection: '仅在选区内查找/替换',
+  selectAllMatches: `全选所有匹配 (${isMacOS() ? '⌥Enter' : 'Alt+Enter'})`,
+  useSelectionForFindToast: (term) => `查找词已设为「${term.length > 24 ? `${term.slice(0, 24)}…` : term}」`,
   invalidRegex: '无效',
-  prevMatch: '上一个 (⇧Enter)',
+  prevMatch: `上一个 (${SHIFT}Enter)`,
   nextMatch: '下一个 (Enter)',
   close: '关闭 (Esc)',
   replaceOne: '替换',
@@ -220,8 +262,8 @@ const zh: Translations = {
 };
 
 const en: Translations = {
-  toggleSidebar: 'Toggle Sidebar (⌘⇧L)',
-  newTabTitle: 'New Document (⌘N Plain Text · ⌘⇧N Markdown)',
+  toggleSidebar: `Toggle Sidebar (${MOD}${SHIFT}L)`,
+  newTabTitle: `New Document (${MOD}N Plain Text · ${MOD}${SHIFT}N Markdown)`,
   closeTab: (title) => `Close ${title}`,
   viewEdit: 'Source',
   viewSplit: 'Split',
@@ -238,7 +280,7 @@ const en: Translations = {
   sidebarOutline: 'Outline',
   sidebarSearch: 'Search',
   refreshFolder: 'Refresh Folder',
-  switchFolder: 'Switch Folder (⌘⇧O)',
+  switchFolder: `Switch Folder (${MOD}${SHIFT}O)`,
   closeFolder: 'Close Folder',
   emptyFolder: 'Folder is empty',
   noFolderHint: 'No folder open yet. Drop a folder here or browse local files below.',
@@ -248,9 +290,26 @@ const en: Translations = {
   noHeadings: 'No Markdown headings yet',
   lineTooltip: (line, text) => `Line ${line}: ${text}`,
   searchFolderPlaceholder: 'Search in folder...',
+  replaceFolderPlaceholder: 'Replace across files...',
+  includeGlobPlaceholder: 'Include globs, e.g. *.md, src/**',
+  excludeGlobPlaceholder: 'Exclude globs, e.g. dist/**, *.min.js',
+  toggleFileFilters: 'File Glob Filters',
+  replaceAllInFolder: 'Replace All',
+  replaceInFile: 'Replace in File',
+  confirmFolderReplaceTitle: 'Confirm Replace in Folder',
+  confirmFolderReplace: (m, f) =>
+    `Replace ~${m} matches across ${f} files directly on disk?`,
+  folderReplaceDone: (r, f) => `Replaced ${r} matches in ${f} files`,
   openFolderToSearch: 'Open a folder first to search across files.',
   noSearchResults: 'No matches found',
-  searchResultCount: (m, f) => `${m} matches in ${f} files`,
+  searchResultCount: (m, f, truncated) =>
+    `${m}${truncated ? '+' : ''} matches in ${f} files${truncated ? ' (truncated)' : ''}`,
+
+  quickOpenPlaceholder: 'Go to file (fuzzy search)...',
+  quickOpenNoFiles: 'No matching files',
+  quickOpenOpenTabs: 'Open Tabs',
+  quickOpenProjectFiles: 'Project Files',
+  quickOpenHint: '↑↓ Navigate · Enter Open · Esc Close',
 
   wordsUnit: 'words',
   charsUnit: 'chars',
@@ -263,9 +322,12 @@ const en: Translations = {
   replacePlaceholder: 'Replace with...',
   caseSensitive: 'Match Case',
   wholeWord: 'Match Whole Word',
-  regex: 'Regular Expression',
+  regex: 'Regular Expression (supports $1 & \\n)',
+  inSelection: 'Find / Replace in Selection',
+  selectAllMatches: `Select All Matches (${isMacOS() ? '⌥Enter' : 'Alt+Enter'})`,
+  useSelectionForFindToast: (term) => `Find set to "${term.length > 24 ? `${term.slice(0, 24)}…` : term}"`,
   invalidRegex: 'Invalid',
-  prevMatch: 'Previous (⇧Enter)',
+  prevMatch: `Previous (${SHIFT}Enter)`,
   nextMatch: 'Next (Enter)',
   close: 'Close (Esc)',
   replaceOne: 'Replace',

@@ -1,6 +1,6 @@
 # Wisp
 
-一款专为 macOS 打造的极简纯文本与 Markdown 编辑器，融合 TextMate 的轻快文本编辑与检索体验、以及 MWeb Pro 的优雅阅读排版美学。坚持「双击即开、用完即走、纯本地离线」的克制理念，无 Vault（建库）束缚。
+一款专为 macOS 与 Windows 打造的极简纯文本与 Markdown 编辑器，融合 TextMate 的轻快文本编辑与检索体验、以及 MWeb Pro 的优雅阅读排版美学。坚持「双击即开、用完即走、纯本地离线」的克制理念，无 Vault（建库）束缚。
 
 ---
 
@@ -57,11 +57,13 @@
   ```bash
   curl -fsSL https://tbtparent.me/wisp/install.sh | bash
   ```
-- **手动下载 DMG**：
-  - Apple Silicon (M 芯片)：[Wisp_0.1.5_aarch64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.5/Wisp_0.1.5_aarch64.dmg)
-  - Intel 芯片：[Wisp_0.1.5_x64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.5/Wisp_0.1.5_x64.dmg)
+- **手动下载安装包**：
+  - macOS Apple Silicon (M 芯片)：[Wisp_0.1.6_aarch64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.6/Wisp_0.1.6_aarch64.dmg)
+  - macOS Intel 芯片：[Wisp_0.1.6_x64.dmg](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.6/Wisp_0.1.6_x64.dmg)
+  - Windows (64 位 NSIS 安装包)：[Wisp_0.1.6_x64-setup.exe](https://tbtparent-me.oss-cn-hangzhou.aliyuncs.com/Download/wisp/v0.1.6/Wisp_0.1.6_x64-setup.exe)
 
-> 若手动通过浏览器下载 DMG 并拖入「应用程序」，macOS 15+ 可能会提示“已损坏”且隐私与安全性中不显示“仍要打开”，在终端执行一次 `xattr -cr /Applications/Wisp.app` 即可永久解除隔离标记。
+> - **macOS 15+**：若手动通过浏览器下载 DMG 并拖入「应用程序」，可能会提示“已损坏”且隐私与安全性中不显示“仍要打开”，在终端执行一次 `xattr -cr /Applications/Wisp.app` 即可永久解除隔离标记。
+> - **Windows 10/11**：未签名安装包首次运行如遇 SmartScreen 提示，点击「更多信息」→「仍要运行」即可。
 
 ---
 

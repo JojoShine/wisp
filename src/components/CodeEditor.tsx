@@ -28,11 +28,14 @@ import {
 } from '@codemirror/language';
 import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import {
+  SearchQuery,
   findNext,
   findPrevious,
+  getSearchQuery,
   highlightSelectionMatches,
   search,
   selectNextOccurrence,
+  setSearchQuery,
 } from '@codemirror/search';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { json } from '@codemirror/lang-json';
@@ -44,6 +47,7 @@ import { python } from '@codemirror/lang-python';
 import { rust } from '@codemirror/lang-rust';
 import { tags as t } from '@lezer/highlight';
 import type { AppSettings, FileLanguage, TabDocument } from '../types';
+import { useWispStore } from '../store/useWispStore';
 import { setCachedLocalImageUri } from '../utils/markdownRenderer';
 import {
   readFileDataUri,
@@ -96,8 +100,11 @@ function getLanguageExtension(language: FileLanguage): Extension {
 export interface CodeEditorHandle {
   getView: () => EditorView | null;
   scrollToLine: (line: number) => void;
-  jumpToLine: (line: number) => void;
+  jumpToLine: (line: number, col?: number, matchLen?: number) => void;
   insertText: (snippet: string) => void;
+  useSelectionForFind: () => string | null;
+  findNextWithStoredQuery: () => boolean;
+  findPrevWithStoredQuery: () => boolean;
   focus: () => void;
 }
 
@@ -108,6 +115,7 @@ interface CodeEditorProps {
   onCursorChange: (line: number, col: number) => void;
   onScrollLine?: (line: number) => void;
   onOpenFind: (showReplace: boolean) => void;
+  onEditorActivity?: () => void;
   onImageSaved?: () => void;
   onViewReady?: (view: EditorView | null) => void;
 }
@@ -121,6 +129,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onCursorChange,
       onScrollLine,
       onOpenFind,
+      onEditorActivity,
       onImageSaved,
       onViewReady,
     },
@@ -137,6 +146,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onCursorChange,
       onScrollLine,
       onOpenFind,
+      onEditorActivity,
       onImageSaved,
       onViewReady,
     });
@@ -145,6 +155,7 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
       onCursorChange,
       onScrollLine,
       onOpenFind,
+      onEditorActivity,
       onImageSaved,
       onViewReady,
     };
@@ -170,14 +181,23 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           ignoreNextScrollRef.current = false;
         });
       },
-      jumpToLine: (line: number) => {
+      jumpToLine: (line: number, col?: number, matchLen?: number) => {
         const view = viewRef.current;
         if (!view) return;
         const clamped = Math.max(1, Math.min(line, view.state.doc.lines));
         const lineObj = view.state.doc.line(clamped);
+        const offset = col && col > 1 ? Math.min(col - 1, lineObj.length) : 0;
+        const anchor = lineObj.from + offset;
+        const head =
+          matchLen && matchLen > 0
+            ? Math.min(anchor + matchLen, view.state.doc.length)
+            : anchor;
         view.dispatch({
-          selection: { anchor: lineObj.from },
-          effects: EditorView.scrollIntoView(lineObj.from, { y: 'start', yMargin: 28 }),
+          selection: { anchor, head },
+          effects: EditorView.scrollIntoView(anchor, {
+            y: col ? 'center' : 'start',
+            yMargin: 28,
+          }),
         });
         view.focus();
       },
@@ -190,6 +210,77 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
           selection: { anchor: sel.from + snippet.length },
         });
         view.focus();
+      },
+      useSelectionForFind: () => {
+        const view = viewRef.current;
+        if (!view) return null;
+        const sel = view.state.selection.main;
+        let text = '';
+        if (!sel.empty) {
+          text = view.state.sliceDoc(sel.from, sel.to);
+        } else {
+          const word = view.state.wordAt(sel.head);
+          if (word) {
+            text = view.state.sliceDoc(word.from, word.to);
+          }
+        }
+        if (!text) return null;
+        const store = useWispStore.getState();
+        store.setFindState({ findQuery: text, findRegexp: false, findInSelection: false });
+        store.pushFindHistory(text);
+        view.dispatch({
+          effects: setSearchQuery.of(
+            new SearchQuery({
+              search: text,
+              replace: store.replaceQuery,
+              caseSensitive: store.findCaseSensitive,
+              wholeWord: store.findWholeWord,
+              regexp: false,
+              literal: true,
+            })
+          ),
+        });
+        return text;
+      },
+      findNextWithStoredQuery: () => {
+        const view = viewRef.current;
+        if (!view) return false;
+        const existing = getSearchQuery(view.state);
+        if (!existing.search) {
+          const store = useWispStore.getState();
+          if (!store.findQuery) return false;
+          const q = new SearchQuery({
+            search: store.findQuery,
+            replace: store.replaceQuery,
+            caseSensitive: store.findCaseSensitive,
+            wholeWord: store.findWholeWord,
+            regexp: store.findRegexp,
+            literal: !store.findRegexp,
+          });
+          if (!q.valid) return false;
+          view.dispatch({ effects: setSearchQuery.of(q) });
+        }
+        return findNext(view);
+      },
+      findPrevWithStoredQuery: () => {
+        const view = viewRef.current;
+        if (!view) return false;
+        const existing = getSearchQuery(view.state);
+        if (!existing.search) {
+          const store = useWispStore.getState();
+          if (!store.findQuery) return false;
+          const q = new SearchQuery({
+            search: store.findQuery,
+            replace: store.replaceQuery,
+            caseSensitive: store.findCaseSensitive,
+            wholeWord: store.findWholeWord,
+            regexp: store.findRegexp,
+            literal: !store.findRegexp,
+          });
+          if (!q.valid) return false;
+          view.dispatch({ effects: setSearchQuery.of(q) });
+        }
+        return findPrevious(view);
       },
       focus: () => {
         viewRef.current?.focus();
@@ -363,12 +454,44 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
             },
             {
               key: 'Mod-g',
-              run: findNext,
+              run: (view) => {
+                if (!getSearchQuery(view.state).search) {
+                  const store = useWispStore.getState();
+                  if (!store.findQuery) return false;
+                  const q = new SearchQuery({
+                    search: store.findQuery,
+                    replace: store.replaceQuery,
+                    caseSensitive: store.findCaseSensitive,
+                    wholeWord: store.findWholeWord,
+                    regexp: store.findRegexp,
+                    literal: !store.findRegexp,
+                  });
+                  if (!q.valid) return false;
+                  view.dispatch({ effects: setSearchQuery.of(q) });
+                }
+                return findNext(view);
+              },
               preventDefault: true,
             },
             {
               key: 'Mod-Shift-g',
-              run: findPrevious,
+              run: (view) => {
+                if (!getSearchQuery(view.state).search) {
+                  const store = useWispStore.getState();
+                  if (!store.findQuery) return false;
+                  const q = new SearchQuery({
+                    search: store.findQuery,
+                    replace: store.replaceQuery,
+                    caseSensitive: store.findCaseSensitive,
+                    wholeWord: store.findWholeWord,
+                    regexp: store.findRegexp,
+                    literal: !store.findRegexp,
+                  });
+                  if (!q.valid) return false;
+                  view.dispatch({ effects: setSearchQuery.of(q) });
+                }
+                return findPrevious(view);
+              },
               preventDefault: true,
             },
             {
@@ -389,8 +512,10 @@ export const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(
 
             if (update.docChanged) {
               callbacksRef.current.onContentChange(update.state.doc.toString(), line, col);
+              callbacksRef.current.onEditorActivity?.();
             } else if (update.selectionSet) {
               callbacksRef.current.onCursorChange(line, col);
+              callbacksRef.current.onEditorActivity?.();
             }
           }),
         ],

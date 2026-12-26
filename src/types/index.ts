@@ -23,13 +23,34 @@ export type LineEnding = 'LF' | 'CRLF';
 export interface SearchLineMatch {
   line: number;
   col: number;
+  matchLen: number;
   text: string;
+  previewMatchStart: number;
+  previewMatchLen: number;
 }
 
 export interface FileSearchResult {
   path: string;
   relativePath: string;
   matches: SearchLineMatch[];
+}
+
+export interface FolderSearchResponse {
+  results: FileSearchResult[];
+  totalMatches: number;
+  truncated: boolean;
+}
+
+export interface FolderReplaceResponse {
+  filesModified: number;
+  replacements: number;
+  modifiedPaths: string[];
+}
+
+export interface ProjectFileEntry {
+  path: string;
+  relativePath: string;
+  name: string;
 }
 
 export interface CursorStats {

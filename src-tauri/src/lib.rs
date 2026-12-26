@@ -35,7 +35,10 @@ pub struct FileTreeNode {
 pub struct SearchLineMatch {
     pub line: usize,
     pub col: usize,
+    pub match_len: usize,
     pub text: String,
+    pub preview_match_start: usize,
+    pub preview_match_len: usize,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -44,6 +47,30 @@ pub struct FileSearchResult {
     pub path: String,
     pub relative_path: String,
     pub matches: Vec<SearchLineMatch>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderSearchResponse {
+    pub results: Vec<FileSearchResult>,
+    pub total_matches: usize,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderReplaceResponse {
+    pub files_modified: usize,
+    pub replacements: usize,
+    pub modified_paths: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectFileEntry {
+    pub path: String,
+    pub relative_path: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -213,8 +240,15 @@ fn read_directory_tree(
     build_tree(&pb, 0, max_depth.unwrap_or(5))
 }
 
-fn collect_searchable_files(dir: &Path, depth: usize, max_depth: usize, out: &mut Vec<PathBuf>) {
-    if depth > max_depth || out.len() >= 1500 {
+fn collect_searchable_files(
+    dir: &Path,
+    depth: usize,
+    max_depth: usize,
+    max_files: usize,
+    max_file_size: u64,
+    out: &mut Vec<PathBuf>,
+) {
+    if depth > max_depth || out.len() >= max_files {
         return;
     }
     let Ok(entries) = fs::read_dir(dir) else {
@@ -224,6 +258,9 @@ fn collect_searchable_files(dir: &Path, depth: usize, max_depth: usize, out: &mu
     entries_vec.sort_by_key(|e| e.file_name());
 
     for entry in entries_vec {
+        if out.len() >= max_files {
+            break;
+        }
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().into_owned();
         let is_dir = path.is_dir();
@@ -231,16 +268,188 @@ fn collect_searchable_files(dir: &Path, depth: usize, max_depth: usize, out: &mu
             continue;
         }
         if is_dir {
-            collect_searchable_files(&path, depth + 1, max_depth, out);
-        } else {
-            // Skip files larger than 2MB for snappy TextMate-like folder search
-            if let Ok(meta) = entry.metadata() {
-                if meta.len() <= 2 * 1024 * 1024 {
-                    out.push(path);
-                }
+            collect_searchable_files(&path, depth + 1, max_depth, max_files, max_file_size, out);
+        } else if let Ok(meta) = entry.metadata() {
+            if meta.len() <= max_file_size {
+                out.push(path);
             }
         }
     }
+}
+
+fn glob_match(pattern: &str, text: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let t: Vec<char> = text.chars().collect();
+    let (m, n) = (p.len(), t.len());
+    let mut dp = vec![vec![false; n + 1]; m + 1];
+    dp[0][0] = true;
+
+    for i in 1..=m {
+        if p[i - 1] == '*' {
+            dp[i][0] = dp[i - 1][0];
+        }
+    }
+
+    for i in 1..=m {
+        let is_double_star = p[i - 1] == '*' && i >= 2 && p[i - 2] == '*';
+        for j in 1..=n {
+            if p[i - 1] == '*' {
+                if is_double_star {
+                    dp[i][j] = dp[i - 1][j] || dp[i][j - 1];
+                } else {
+                    dp[i][j] = dp[i - 1][j] || (t[j - 1] != '/' && dp[i][j - 1]);
+                }
+            } else if p[i - 1] == '?' {
+                dp[i][j] = t[j - 1] != '/' && dp[i - 1][j - 1];
+            } else {
+                dp[i][j] = p[i - 1] == t[j - 1] && dp[i - 1][j - 1];
+            }
+        }
+    }
+    dp[m][n]
+}
+
+fn pattern_matches_path(pattern: &str, rel_path: &str, file_name: &str) -> bool {
+    let pat = pattern.trim().replace('\\', "/").to_lowercase();
+    if pat.is_empty() {
+        return false;
+    }
+    let rel = rel_path.replace('\\', "/").to_lowercase();
+    let name = file_name.to_lowercase();
+
+    if pat.contains('/') {
+        let normalized = pat.trim_start_matches("./");
+        if glob_match(normalized, &rel) {
+            return true;
+        }
+        // Allow directory prefix patterns like `dist/**` or `src/utils`
+        if !normalized.contains('*') && !normalized.contains('?') {
+            let trimmed = normalized.trim_end_matches('/');
+            return rel == trimmed || rel.starts_with(&format!("{trimmed}/"));
+        }
+        false
+    } else {
+        glob_match(&pat, &name) || glob_match(&format!("**/{pat}"), &rel)
+    }
+}
+
+fn parse_glob_lists(include_glob: Option<&str>, exclude_glob: Option<&str>) -> (Vec<String>, Vec<String>) {
+    let mut includes = Vec::new();
+    let mut excludes = Vec::new();
+
+    if let Some(raw) = include_glob {
+        for token in raw.split(|c| c == ',' || c == ';') {
+            let trimmed = token.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Some(neg) = trimmed.strip_prefix('!') {
+                let neg = neg.trim();
+                if !neg.is_empty() {
+                    excludes.push(neg.to_string());
+                }
+            } else {
+                includes.push(trimmed.to_string());
+            }
+        }
+    }
+
+    if let Some(raw) = exclude_glob {
+        for token in raw.split(|c| c == ',' || c == ';') {
+            let trimmed = token.trim().trim_start_matches('!').trim();
+            if !trimmed.is_empty() {
+                excludes.push(trimmed.to_string());
+            }
+        }
+    }
+
+    (includes, excludes)
+}
+
+fn file_matches_globs(rel_path: &str, file_name: &str, includes: &[String], excludes: &[String]) -> bool {
+    if !includes.is_empty() && !includes.iter().any(|p| pattern_matches_path(p, rel_path, file_name)) {
+        return false;
+    }
+    if excludes.iter().any(|p| pattern_matches_path(p, rel_path, file_name)) {
+        return false;
+    }
+    true
+}
+
+fn build_search_regex(
+    query: &str,
+    case_sensitive: bool,
+    whole_word: bool,
+    use_regex: bool,
+) -> Result<regex::Regex, String> {
+    let mut pattern = if use_regex {
+        query.to_string()
+    } else {
+        regex::escape(query)
+    };
+    if whole_word {
+        pattern = format!(r"\b(?:{pattern})\b");
+    }
+
+    regex::RegexBuilder::new(&pattern)
+        .case_insensitive(!case_sensitive)
+        .multi_line(use_regex)
+        .build()
+        .map_err(|e| format!("Invalid regex: {e}"))
+}
+
+fn build_line_starts(content: &str) -> Vec<usize> {
+    let mut starts = vec![0usize];
+    for (idx, b) in content.bytes().enumerate() {
+        if b == b'\n' {
+            starts.push(idx + 1);
+        }
+    }
+    starts
+}
+
+fn make_preview_snippet(line: &str, match_start_byte: usize, match_end_byte: usize) -> (String, usize, usize) {
+    let leading_ws = line.len() - line.trim_start().len();
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return (String::new(), 0, 0);
+    }
+
+    let rel_start = match_start_byte.saturating_sub(leading_ws).min(trimmed.len());
+    let rel_end = match_end_byte.saturating_sub(leading_ws).min(trimmed.len());
+
+    // Build a clean character window up to 180 chars centered around the match
+    let char_indices: Vec<(usize, char)> = trimmed.char_indices().collect();
+    let total_chars = char_indices.len();
+    if total_chars <= 180 {
+        let start_u16 = trimmed[..rel_start].encode_utf16().count();
+        let len_u16 = trimmed[rel_start..rel_end].encode_utf16().count();
+        return (trimmed.to_string(), start_u16, len_u16);
+    }
+
+    let match_start_char = trimmed[..rel_start].chars().count();
+    let win_start_char = match_start_char.saturating_sub(48);
+    let win_end_char = (win_start_char + 180).min(total_chars);
+
+    let win_start_byte = char_indices[win_start_char].0;
+    let win_end_byte = if win_end_char < total_chars {
+        char_indices[win_end_char].0
+    } else {
+        trimmed.len()
+    };
+
+    let prefix = if win_start_char > 0 { "…" } else { "" };
+    let suffix = if win_end_char < total_chars { "…" } else { "" };
+    let slice = &trimmed[win_start_byte..win_end_byte];
+    let preview = format!("{prefix}{slice}{suffix}");
+
+    let clamped_start = rel_start.max(win_start_byte).min(win_end_byte);
+    let clamped_end = rel_end.max(clamped_start).min(win_end_byte);
+    let prefix_u16 = prefix.encode_utf16().count();
+    let start_u16 = prefix_u16 + trimmed[win_start_byte..clamped_start].encode_utf16().count();
+    let len_u16 = trimmed[clamped_start..clamped_end].encode_utf16().count();
+
+    (preview, start_u16, len_u16)
 }
 
 #[tauri::command]
@@ -250,10 +459,15 @@ fn search_in_directory(
     case_sensitive: bool,
     whole_word: bool,
     use_regex: bool,
-) -> Result<Vec<FileSearchResult>, String> {
-    let trimmed = query;
-    if trimmed.is_empty() {
-        return Ok(Vec::new());
+    include_glob: Option<String>,
+    exclude_glob: Option<String>,
+) -> Result<FolderSearchResponse, String> {
+    if query.is_empty() {
+        return Ok(FolderSearchResponse {
+            results: Vec::new(),
+            total_matches: 0,
+            truncated: false,
+        });
     }
 
     let root_path = PathBuf::from(&root);
@@ -261,35 +475,42 @@ fn search_in_directory(
         return Err(format!("'{root}' is not a directory"));
     }
 
-    let mut pattern = if use_regex {
-        trimmed
-    } else {
-        regex::escape(&trimmed)
-    };
-    if whole_word {
-        pattern = format!(r"\b(?:{pattern})\b");
-    }
+    let re = build_search_regex(&query, case_sensitive, whole_word, use_regex)?;
+    let (includes, excludes) = parse_glob_lists(include_glob.as_deref(), exclude_glob.as_deref());
 
-    let re = regex::RegexBuilder::new(&pattern)
-        .case_insensitive(!case_sensitive)
-        .build()
-        .map_err(|e| format!("Invalid regex: {e}"))?;
+    const MAX_FILES: usize = 5000;
+    const MAX_TOTAL_MATCHES: usize = 2000;
+    const MAX_MATCHES_PER_FILE: usize = 100;
 
     let mut files = Vec::new();
-    collect_searchable_files(&root_path, 0, 6, &mut files);
+    collect_searchable_files(&root_path, 0, 10, MAX_FILES, 2 * 1024 * 1024, &mut files);
+    let mut truncated = files.len() >= MAX_FILES;
 
     let mut results = Vec::new();
     let mut total_matches = 0usize;
-    const MAX_TOTAL_MATCHES: usize = 500;
 
     for file_path in files {
         if total_matches >= MAX_TOTAL_MATCHES {
+            truncated = true;
             break;
         }
+        let relative_path = file_path
+            .strip_prefix(&root_path)
+            .unwrap_or(&file_path)
+            .to_string_lossy()
+            .into_owned();
+        let file_name = file_path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+
+        if !file_matches_globs(&relative_path, &file_name, &includes, &excludes) {
+            continue;
+        }
+
         let Ok(bytes) = fs::read(&file_path) else {
             continue;
         };
-        // Skip binary files (NUL byte in first 4KB)
         let probe_len = bytes.len().min(4096);
         if bytes[..probe_len].contains(&0) {
             continue;
@@ -298,32 +519,46 @@ fn search_in_directory(
             continue;
         };
 
+        let line_starts = build_line_starts(&content);
         let mut line_matches = Vec::new();
-        for (idx, line) in content.lines().enumerate() {
-            if let Some(m) = re.find(line) {
-                let preview = if line.len() > 200 {
-                    line.chars().take(200).collect::<String>()
-                } else {
-                    line.to_string()
-                };
-                line_matches.push(SearchLineMatch {
-                    line: idx + 1,
-                    col: line[..m.start()].chars().count() + 1,
-                    text: preview.trim().to_string(),
-                });
-                total_matches += 1;
-                if total_matches >= MAX_TOTAL_MATCHES || line_matches.len() >= 40 {
-                    break;
-                }
+
+        for m in re.find_iter(&content) {
+            if m.start() == m.end() {
+                continue;
             }
+            if total_matches >= MAX_TOTAL_MATCHES || line_matches.len() >= MAX_MATCHES_PER_FILE {
+                truncated = true;
+                break;
+            }
+
+            let line_idx = match line_starts.binary_search(&m.start()) {
+                Ok(i) => i,
+                Err(i) => i.saturating_sub(1),
+            };
+            let line_start = line_starts[line_idx];
+            let next_line_start = line_starts.get(line_idx + 1).copied().unwrap_or(content.len());
+            let raw_line = content[line_start..next_line_start].trim_end_matches(&['\r', '\n'][..]);
+
+            let match_start_in_line = m.start().saturating_sub(line_start).min(raw_line.len());
+            let match_end_in_line = m.end().saturating_sub(line_start).min(raw_line.len());
+
+            let col = raw_line[..match_start_in_line].encode_utf16().count() + 1;
+            let match_len = m.as_str().encode_utf16().count();
+            let (preview, preview_match_start, preview_match_len) =
+                make_preview_snippet(raw_line, match_start_in_line, match_end_in_line);
+
+            line_matches.push(SearchLineMatch {
+                line: line_idx + 1,
+                col,
+                match_len,
+                text: preview,
+                preview_match_start,
+                preview_match_len,
+            });
+            total_matches += 1;
         }
 
         if !line_matches.is_empty() {
-            let relative_path = file_path
-                .strip_prefix(&root_path)
-                .unwrap_or(&file_path)
-                .to_string_lossy()
-                .into_owned();
             results.push(FileSearchResult {
                 path: file_path.to_string_lossy().into_owned(),
                 relative_path,
@@ -332,7 +567,146 @@ fn search_in_directory(
         }
     }
 
-    Ok(results)
+    Ok(FolderSearchResponse {
+        results,
+        total_matches,
+        truncated,
+    })
+}
+
+#[tauri::command]
+fn replace_in_directory(
+    watcher_state: State<'_, Mutex<WatcherState>>,
+    root: String,
+    query: String,
+    replacement: String,
+    case_sensitive: bool,
+    whole_word: bool,
+    use_regex: bool,
+    include_glob: Option<String>,
+    exclude_glob: Option<String>,
+    target_paths: Option<Vec<String>>,
+) -> Result<FolderReplaceResponse, String> {
+    if query.is_empty() {
+        return Ok(FolderReplaceResponse {
+            files_modified: 0,
+            replacements: 0,
+            modified_paths: Vec::new(),
+        });
+    }
+
+    let root_path = PathBuf::from(&root);
+    if !root_path.is_dir() {
+        return Err(format!("'{root}' is not a directory"));
+    }
+
+    let re = build_search_regex(&query, case_sensitive, whole_word, use_regex)?;
+    let (includes, excludes) = parse_glob_lists(include_glob.as_deref(), exclude_glob.as_deref());
+
+    let files: Vec<PathBuf> = if let Some(paths) = target_paths {
+        paths.into_iter().map(PathBuf::from).collect()
+    } else {
+        let mut collected = Vec::new();
+        collect_searchable_files(&root_path, 0, 10, 5000, 2 * 1024 * 1024, &mut collected);
+        collected
+    };
+
+    let mut files_modified = 0usize;
+    let mut replacements = 0usize;
+    let mut modified_paths = Vec::new();
+
+    for file_path in files {
+        let relative_path = file_path
+            .strip_prefix(&root_path)
+            .unwrap_or(&file_path)
+            .to_string_lossy()
+            .into_owned();
+        let file_name = file_path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+
+        if !file_matches_globs(&relative_path, &file_name, &includes, &excludes) {
+            continue;
+        }
+
+        let Ok(bytes) = fs::read(&file_path) else {
+            continue;
+        };
+        let probe_len = bytes.len().min(4096);
+        if bytes[..probe_len].contains(&0) {
+            continue;
+        }
+        let Ok(content) = String::from_utf8(bytes) else {
+            continue;
+        };
+
+        let count = re.find_iter(&content).filter(|m| m.start() != m.end()).count();
+        if count == 0 {
+            continue;
+        }
+
+        let replaced = if use_regex {
+            re.replace_all(&content, replacement.as_str()).into_owned()
+        } else {
+            re.replace_all(&content, regex::NoExpand(replacement.as_str()))
+                .into_owned()
+        };
+
+        if replaced == content {
+            continue;
+        }
+
+        if let Ok(mut state) = watcher_state.lock() {
+            let canonical = fs::canonicalize(&file_path).unwrap_or_else(|_| file_path.clone());
+            state.recent_saves.insert(canonical, Instant::now());
+            state.recent_saves.insert(file_path.clone(), Instant::now());
+        }
+
+        fs::write(&file_path, replaced.as_bytes())
+            .map_err(|e| format!("Failed to write '{}': {e}", file_path.display()))?;
+
+        files_modified += 1;
+        replacements += count;
+        modified_paths.push(file_path.to_string_lossy().into_owned());
+    }
+
+    Ok(FolderReplaceResponse {
+        files_modified,
+        replacements,
+        modified_paths,
+    })
+}
+
+#[tauri::command]
+fn list_project_files(root: String) -> Result<Vec<ProjectFileEntry>, String> {
+    let root_path = PathBuf::from(&root);
+    if !root_path.is_dir() {
+        return Err(format!("'{root}' is not a directory"));
+    }
+
+    let mut files = Vec::new();
+    collect_searchable_files(&root_path, 0, 10, 5000, u64::MAX, &mut files);
+
+    Ok(files
+        .into_iter()
+        .map(|file_path| {
+            let relative_path = file_path
+                .strip_prefix(&root_path)
+                .unwrap_or(&file_path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let name = file_path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            ProjectFileEntry {
+                path: file_path.to_string_lossy().into_owned(),
+                relative_path,
+                name,
+            }
+        })
+        .collect())
 }
 
 #[tauri::command]
@@ -699,6 +1073,10 @@ fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::M
         .id("open-folder")
         .accelerator("CmdOrCtrl+Shift+O")
         .build(app)?;
+    let go_to_file_item = MenuItemBuilder::new(if zh { "快速打开文件..." } else { "Go to File..." })
+        .id("go-to-file")
+        .accelerator("CmdOrCtrl+T")
+        .build(app)?;
     let close_folder_item = MenuItemBuilder::new(if zh { "关闭文件夹" } else { "Close Folder" })
         .id("close-folder")
         .build(app)?;
@@ -735,6 +1113,10 @@ fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::M
     let find_in_folder_item = MenuItemBuilder::new(if zh { "在文件夹中查找..." } else { "Find in Folder..." })
         .id("find-in-folder")
         .accelerator("CmdOrCtrl+Shift+F")
+        .build(app)?;
+    let use_selection_find_item = MenuItemBuilder::new(if zh { "以选区内容查找" } else { "Use Selection for Find" })
+        .id("use-selection-for-find")
+        .accelerator("CmdOrCtrl+Shift+E")
         .build(app)?;
 
     let toggle_sidebar_item = MenuItemBuilder::new(if zh { "切换侧边栏" } else { "Toggle Sidebar" })
@@ -776,36 +1158,6 @@ fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::M
         .item(&export_png_item)
         .build()?;
 
-    let app_submenu = SubmenuBuilder::new(app, "Wisp")
-        .item(&PredefinedMenuItem::about(app, None, None)?)
-        .separator()
-        .item(&check_updates_item)
-        .item(&settings_item)
-        .separator()
-        .item(&PredefinedMenuItem::services(app, None)?)
-        .separator()
-        .item(&PredefinedMenuItem::hide(app, None)?)
-        .item(&PredefinedMenuItem::hide_others(app, None)?)
-        .item(&PredefinedMenuItem::show_all(app, None)?)
-        .separator()
-        .item(&PredefinedMenuItem::quit(app, None)?)
-        .build()?;
-
-    let file_submenu = SubmenuBuilder::new(app, if zh { "文件" } else { "File" })
-        .item(&new_tab_item)
-        .item(&new_md_tab_item)
-        .item(&open_file_item)
-        .item(&open_folder_item)
-        .item(&close_folder_item)
-        .separator()
-        .item(&save_item)
-        .item(&save_as_item)
-        .separator()
-        .item(&export_submenu)
-        .separator()
-        .item(&close_tab_item)
-        .build()?;
-
     let edit_submenu = SubmenuBuilder::new(app, if zh { "编辑" } else { "Edit" })
         .item(&PredefinedMenuItem::undo(app, None)?)
         .item(&PredefinedMenuItem::redo(app, None)?)
@@ -817,6 +1169,7 @@ fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::M
         .separator()
         .item(&find_item)
         .item(&replace_item)
+        .item(&use_selection_find_item)
         .item(&find_in_folder_item)
         .build()?;
 
@@ -840,15 +1193,87 @@ fn build_app_menu(app: &AppHandle, locale: &str) -> tauri::Result<tauri::menu::M
         .item(&PredefinedMenuItem::close_window(app, None)?)
         .build()?;
 
-    MenuBuilder::new(app)
-        .items(&[
-            &app_submenu,
-            &file_submenu,
-            &edit_submenu,
-            &view_submenu,
-            &window_submenu,
-        ])
-        .build()
+    #[cfg(target_os = "macos")]
+    {
+        let app_submenu = SubmenuBuilder::new(app, "Wisp")
+            .item(&PredefinedMenuItem::about(app, None, None)?)
+            .separator()
+            .item(&check_updates_item)
+            .item(&settings_item)
+            .separator()
+            .item(&PredefinedMenuItem::services(app, None)?)
+            .separator()
+            .item(&PredefinedMenuItem::hide(app, None)?)
+            .item(&PredefinedMenuItem::hide_others(app, None)?)
+            .item(&PredefinedMenuItem::show_all(app, None)?)
+            .separator()
+            .item(&PredefinedMenuItem::quit(app, None)?)
+            .build()?;
+
+        let file_submenu = SubmenuBuilder::new(app, if zh { "文件" } else { "File" })
+            .item(&new_tab_item)
+            .item(&new_md_tab_item)
+            .item(&open_file_item)
+            .item(&open_folder_item)
+            .item(&go_to_file_item)
+            .item(&close_folder_item)
+            .separator()
+            .item(&save_item)
+            .item(&save_as_item)
+            .separator()
+            .item(&export_submenu)
+            .separator()
+            .item(&close_tab_item)
+            .build()?;
+
+        MenuBuilder::new(app)
+            .items(&[
+                &app_submenu,
+                &file_submenu,
+                &edit_submenu,
+                &view_submenu,
+                &window_submenu,
+            ])
+            .build()
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let file_submenu = SubmenuBuilder::new(app, if zh { "文件" } else { "File" })
+            .item(&new_tab_item)
+            .item(&new_md_tab_item)
+            .item(&open_file_item)
+            .item(&open_folder_item)
+            .item(&go_to_file_item)
+            .item(&close_folder_item)
+            .separator()
+            .item(&save_item)
+            .item(&save_as_item)
+            .separator()
+            .item(&export_submenu)
+            .separator()
+            .item(&settings_item)
+            .separator()
+            .item(&close_tab_item)
+            .item(&PredefinedMenuItem::quit(app, None)?)
+            .build()?;
+
+        let help_submenu = SubmenuBuilder::new(app, if zh { "帮助" } else { "Help" })
+            .item(&check_updates_item)
+            .separator()
+            .item(&PredefinedMenuItem::about(app, None, None)?)
+            .build()?;
+
+        MenuBuilder::new(app)
+            .items(&[
+                &file_submenu,
+                &edit_submenu,
+                &view_submenu,
+                &window_submenu,
+                &help_submenu,
+            ])
+            .build()
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -905,6 +1330,8 @@ pub fn run() {
             is_directory,
             read_directory_tree,
             search_in_directory,
+            replace_in_directory,
+            list_project_files,
             watch_file,
             unwatch_file,
             take_pending_opened_paths,
@@ -939,4 +1366,77 @@ pub fn run() {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn glob_matching_supports_include_exclude_and_negation() {
+        let (inc, exc) = parse_glob_lists(Some("*.md, src/**/*.ts, !CHANGELOG.md"), Some("dist/**"));
+        assert!(file_matches_globs("docs/guide.md", "guide.md", &inc, &exc));
+        assert!(file_matches_globs("src/utils/a.ts", "a.ts", &inc, &exc));
+        assert!(!file_matches_globs("CHANGELOG.md", "CHANGELOG.md", &inc, &exc));
+        assert!(!file_matches_globs("dist/bundle.md", "bundle.md", &inc, &exc));
+        assert!(!file_matches_globs("src/styles/app.css", "app.css", &inc, &exc));
+    }
+
+    #[test]
+    fn preview_snippet_utf16_offsets_handle_cjk() {
+        let line = "    中文前缀 foo 中间 foo 结尾";
+        let first = line.find("foo").unwrap();
+        let (preview, start, len) = make_preview_snippet(line, first, first + 3);
+        let utf16: Vec<u16> = preview.encode_utf16().collect();
+        let extracted = String::from_utf16(&utf16[start..start + len]).unwrap();
+        assert_eq!(extracted, "foo");
+    }
+
+    #[test]
+    fn search_in_directory_finds_multiple_matches_per_line_and_multiline_regex() {
+        let dir = std::env::temp_dir().join(format!(
+            "wisp-search-test-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        fs::create_dir_all(dir.join("sub")).unwrap();
+        fs::write(dir.join("a.md"), "alpha beta alpha\nline2\nfoo\nbar\n").unwrap();
+        fs::write(dir.join("sub/b.txt"), "alpha only\n").unwrap();
+
+        let res = search_in_directory(
+            dir.to_string_lossy().into_owned(),
+            "alpha".to_string(),
+            false,
+            true,
+            false,
+            Some("*.md".to_string()),
+            None,
+        )
+        .unwrap();
+
+        assert_eq!(res.results.len(), 1);
+        assert_eq!(res.results[0].matches.len(), 2);
+        assert_eq!(res.results[0].matches[0].line, 1);
+        assert_eq!(res.results[0].matches[0].col, 1);
+        assert_eq!(res.results[0].matches[1].line, 1);
+        assert_eq!(res.results[0].matches[1].col, 12);
+
+        // Multi-line regex match across \n
+        let multi = search_in_directory(
+            dir.to_string_lossy().into_owned(),
+            "foo\\nbar".to_string(),
+            true,
+            false,
+            true,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(multi.total_matches, 1);
+        assert_eq!(multi.results[0].matches[0].line, 3);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

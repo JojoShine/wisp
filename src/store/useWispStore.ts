@@ -29,11 +29,49 @@ import {
 } from '../utils/tauriBridge';
 
 const SETTINGS_STORAGE_KEY = 'wisp:settings:v1';
+const SEARCH_HISTORY_STORAGE_KEY = 'wisp:search-history:v1';
+
+interface PersistedSearchHistory {
+  findHistory: string[];
+  replaceHistory: string[];
+}
+
+function loadSearchHistory(): PersistedSearchHistory {
+  try {
+    const raw = localStorage.getItem(SEARCH_HISTORY_STORAGE_KEY);
+    if (!raw) return { findHistory: [], replaceHistory: [] };
+    const parsed = JSON.parse(raw) as Partial<PersistedSearchHistory>;
+    return {
+      findHistory: Array.isArray(parsed.findHistory)
+        ? parsed.findHistory.filter((s): s is string => typeof s === 'string').slice(0, 25)
+        : [],
+      replaceHistory: Array.isArray(parsed.replaceHistory)
+        ? parsed.replaceHistory.filter((s): s is string => typeof s === 'string').slice(0, 25)
+        : [],
+    };
+  } catch {
+    return { findHistory: [], replaceHistory: [] };
+  }
+}
+
+function persistSearchHistory(history: PersistedSearchHistory): void {
+  try {
+    localStorage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify(history));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function pushUniqueHistory(list: string[], value: string): string[] {
+  if (!value) return list;
+  const next = [value, ...list.filter((item) => item !== value)].slice(0, 25);
+  return next;
+}
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   locale: 'zh',
-  fontFamily: '"SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace',
+  fontFamily: '"SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, Menlo, monospace',
   fontSize: 14,
   tabSize: 2,
   showLineNumbers: true,
@@ -140,8 +178,24 @@ interface WispState {
   toastMessage: string | null;
   findBarOpen: boolean;
   findBarShowReplace: boolean;
+  findFocusTrigger: number;
+  findQuery: string;
+  replaceQuery: string;
+  findCaseSensitive: boolean;
+  findWholeWord: boolean;
+  findRegexp: boolean;
+  findInSelection: boolean;
+  findHistory: string[];
+  replaceHistory: string[];
+  quickOpenOpen: boolean;
   splitRatio: number;
-  jumpToLineRequest: { tabId: string; line: number; nonce: number } | null;
+  jumpToLineRequest: {
+    tabId: string;
+    line: number;
+    col?: number;
+    matchLen?: number;
+    nonce: number;
+  } | null;
 
   // Tab operations
   setActiveTab: (id: string) => void;
@@ -150,7 +204,8 @@ interface WispState {
   setTabLanguage: (id: string, language: FileLanguage) => void;
   openPaths: (paths: string[]) => Promise<void>;
   openFileFromDisk: (path: string) => Promise<void>;
-  openFileAndJumpToLine: (path: string, line: number) => Promise<void>;
+  openFileAndJumpToLine: (path: string, line: number, col?: number, matchLen?: number) => Promise<void>;
+  reloadModifiedPaths: (paths: string[]) => Promise<void>;
   openFilePrompt: () => Promise<void>;
   openFolderFromDisk: (folderPath: string) => Promise<void>;
   openFolderPrompt: () => Promise<void>;
@@ -180,13 +235,27 @@ interface WispState {
   zoomFont: (delta: number | 'reset') => void;
   openFindBar: (showReplace: boolean) => void;
   closeFindBar: () => void;
+  setFindState: (
+    partial: Partial<{
+      findQuery: string;
+      replaceQuery: string;
+      findCaseSensitive: boolean;
+      findWholeWord: boolean;
+      findRegexp: boolean;
+      findInSelection: boolean;
+    }>
+  ) => void;
+  pushFindHistory: (term: string) => void;
+  pushReplaceHistory: (term: string) => void;
+  setQuickOpenOpen: (open: boolean) => void;
   openFolderSearch: () => void;
   searchFocusTrigger: number;
   setSplitRatio: (ratio: number) => void;
-  requestJumpToLine: (line: number) => void;
+  requestJumpToLine: (line: number, col?: number, matchLen?: number) => void;
 }
 
 const initialSettings = loadSettings();
+const initialSearchHistory = loadSearchHistory();
 const initialWelcomeMd = createEmptyTab(
   initialSettings.defaultMarkdownView,
   WELCOME_CONTENT,
@@ -212,6 +281,16 @@ export const useWispStore = create<WispState>((set, get) => ({
   toastMessage: null,
   findBarOpen: false,
   findBarShowReplace: false,
+  findFocusTrigger: 0,
+  findQuery: '',
+  replaceQuery: '',
+  findCaseSensitive: false,
+  findWholeWord: false,
+  findRegexp: false,
+  findInSelection: false,
+  findHistory: initialSearchHistory.findHistory,
+  replaceHistory: initialSearchHistory.replaceHistory,
+  quickOpenOpen: false,
   searchFocusTrigger: 0,
   splitRatio: 0.5,
   jumpToLineRequest: null,
@@ -328,12 +407,21 @@ export const useWispStore = create<WispState>((set, get) => ({
     }
   },
 
-  openFileAndJumpToLine: async (path, line) => {
+  openFileAndJumpToLine: async (path, line, col, matchLen) => {
     await get().openFileFromDisk(path);
     const activeTabId = get().activeTabId;
     set({
-      jumpToLineRequest: { tabId: activeTabId, line, nonce: Date.now() },
+      jumpToLineRequest: { tabId: activeTabId, line, col, matchLen, nonce: Date.now() },
     });
+  },
+
+  reloadModifiedPaths: async (paths) => {
+    if (paths.length === 0) return;
+    const pathSet = new Set(paths);
+    const openTabs = get().tabs.filter((t) => t.path && pathSet.has(t.path));
+    for (const tab of openTabs) {
+      await get().reloadTabFromDisk(tab.id);
+    }
   },
 
   openFilePrompt: async () => {
@@ -622,8 +710,26 @@ export const useWispStore = create<WispState>((set, get) => ({
   },
 
   openFindBar: (showReplace) =>
-    set({ findBarOpen: true, findBarShowReplace: showReplace }),
+    set((s) => ({
+      findBarOpen: true,
+      findBarShowReplace: showReplace,
+      findFocusTrigger: s.findFocusTrigger + 1,
+    })),
   closeFindBar: () => set({ findBarOpen: false }),
+  setFindState: (partial) => set(partial),
+  pushFindHistory: (term) =>
+    set((s) => {
+      const findHistory = pushUniqueHistory(s.findHistory, term);
+      persistSearchHistory({ findHistory, replaceHistory: s.replaceHistory });
+      return { findHistory };
+    }),
+  pushReplaceHistory: (term) =>
+    set((s) => {
+      const replaceHistory = pushUniqueHistory(s.replaceHistory, term);
+      persistSearchHistory({ findHistory: s.findHistory, replaceHistory });
+      return { replaceHistory };
+    }),
+  setQuickOpenOpen: (open) => set({ quickOpenOpen: open }),
   openFolderSearch: () =>
     set((s) => ({
       sidebarOpen: true,
@@ -632,10 +738,10 @@ export const useWispStore = create<WispState>((set, get) => ({
     })),
   setSplitRatio: (ratio) => set({ splitRatio: Math.max(0.25, Math.min(0.75, ratio)) }),
 
-  requestJumpToLine: (line) => {
+  requestJumpToLine: (line, col, matchLen) => {
     const activeTabId = get().activeTabId;
     set({
-      jumpToLineRequest: { tabId: activeTabId, line, nonce: Date.now() },
+      jumpToLineRequest: { tabId: activeTabId, line, col, matchLen, nonce: Date.now() },
     });
   },
 }));

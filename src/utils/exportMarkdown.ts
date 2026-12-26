@@ -27,17 +27,23 @@ async function prepareExportHtml(html: string, docPath: string | null, dark = fa
     const rawSrc = img.getAttribute('src');
     if (!rawSrc || rawSrc.startsWith('data:')) continue;
 
-    let absPath: string | null = null;
-    if (rawSrc.startsWith('asset://localhost/')) {
-      absPath = decodeURIComponent(rawSrc.replace('asset://localhost', ''));
-    } else if (
-      rawSrc.startsWith('http://asset.localhost/') ||
-      rawSrc.startsWith('https://asset.localhost/')
-    ) {
-      const idx = rawSrc.indexOf('asset.localhost');
-      absPath = decodeURIComponent(rawSrc.slice(idx + 'asset.localhost'.length));
-    } else {
-      absPath = resolveLocalImagePath(docPath, rawSrc);
+    let absPath: string | null = img.getAttribute('data-local-path');
+    if (!absPath) {
+      if (rawSrc.startsWith('asset://localhost/')) {
+        absPath = decodeURIComponent(rawSrc.replace('asset://localhost', ''));
+      } else if (
+        rawSrc.startsWith('http://asset.localhost/') ||
+        rawSrc.startsWith('https://asset.localhost/')
+      ) {
+        const idx = rawSrc.indexOf('asset.localhost');
+        absPath = decodeURIComponent(rawSrc.slice(idx + 'asset.localhost'.length));
+      } else {
+        absPath = resolveLocalImagePath(docPath, rawSrc);
+      }
+    }
+
+    if (absPath && /^\/[A-Za-z]:/.test(absPath)) {
+      absPath = absPath.slice(1);
     }
 
     if (absPath) {
@@ -119,6 +125,42 @@ const STANDALONE_HTML_STYLES = `
   .hljs-punctuation, .hljs-operator { color: var(--syn-meta); }
 `;
 
+async function waitForImages(container: HTMLElement, timeoutMs = 4000): Promise<void> {
+  const images = Array.from(container.querySelectorAll<HTMLImageElement>('img'));
+  if (images.length === 0) return;
+
+  await Promise.all(
+    images.map(
+      (image) =>
+        new Promise<void>((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            resolve();
+          };
+          const timer = window.setTimeout(finish, timeoutMs);
+
+          const decodeAndFinish = () => {
+            if (typeof image.decode === 'function') {
+              image.decode().catch(() => undefined).finally(finish);
+            } else {
+              finish();
+            }
+          };
+
+          if (image.complete) {
+            decodeAndFinish();
+          } else {
+            image.addEventListener('load', decodeAndFinish, { once: true });
+            image.addEventListener('error', finish, { once: true });
+          }
+        })
+    )
+  );
+}
+
 export async function exportMarkdown(
   format: ExportFormat,
   tab: TabDocument,
@@ -146,10 +188,10 @@ export async function exportMarkdown(
     article.className = 'wisp-prose';
     article.style.fontSize = `${Math.round(fontSize + 1)}px`;
     article.innerHTML = inlinedHtml;
+    article.querySelectorAll('.wisp-code-copy').forEach((el) => el.remove());
     surface.appendChild(article);
 
-    const diagrams = article.querySelectorAll<HTMLImageElement>('.wisp-mermaid-diagram');
-    await Promise.all(Array.from(diagrams, (image) => image.decode().catch(() => undefined)));
+    await waitForImages(article);
     await document.fonts.ready;
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 

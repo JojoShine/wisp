@@ -45,6 +45,8 @@ function walkFiles(dir) {
 function contentTypeFor(fileName) {
   if (fileName.endsWith('.json')) return 'application/json; charset=utf-8';
   if (fileName.endsWith('.dmg')) return 'application/x-apple-diskimage';
+  if (fileName.endsWith('.exe')) return 'application/vnd.microsoft.portable-executable';
+  if (fileName.endsWith('.zip')) return 'application/zip';
   if (fileName.endsWith('.tar.gz')) return 'application/gzip';
   if (fileName.endsWith('.sig')) return 'text/plain; charset=utf-8';
   return 'application/octet-stream';
@@ -105,7 +107,7 @@ async function main() {
   const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8'));
   const version = (process.env.WISP_VERSION?.trim() || pkg.version).replace(/^v/, '');
   const notes =
-    process.env.WISP_RELEASE_NOTES?.trim() || `Wisp v${version} macOS release`;
+    process.env.WISP_RELEASE_NOTES?.trim() || `Wisp v${version} release`;
   const artifactsDir = path.resolve(process.env.ARTIFACTS_DIR || 'src-tauri/target');
 
   const files = walkFiles(artifactsDir);
@@ -155,6 +157,30 @@ async function main() {
     }
   }
 
+  // Windows x64 (NSIS installer + Tauri v2 updater signature)
+  const winSetupExe = files.find((f) => f.endsWith('-setup.exe'));
+  let winExeUrl = null;
+  if (winSetupExe) {
+    winExeUrl = await uploadIfExists(winSetupExe, `Wisp_${version}_x64-setup.exe`);
+  }
+
+  const winNsisZip = files.find((f) => f.endsWith('.nsis.zip'));
+  const winNsisZipSig = files.find((f) => f.endsWith('.nsis.zip.sig'));
+  const winExeSig = files.find((f) => f.endsWith('-setup.exe.sig'));
+
+  if (winNsisZip && winNsisZipSig) {
+    const zipUrl = await uploadIfExists(winNsisZip, `Wisp_${version}_x64-setup.nsis.zip`);
+    platforms['windows-x86_64'] = {
+      signature: fs.readFileSync(winNsisZipSig, 'utf8').trim(),
+      url: zipUrl,
+    };
+  } else if (winExeUrl && winExeSig) {
+    platforms['windows-x86_64'] = {
+      signature: fs.readFileSync(winExeSig, 'utf8').trim(),
+      url: winExeUrl,
+    };
+  }
+
   if (Object.keys(platforms).length > 0) {
     const manifest = {
       version,
@@ -174,7 +200,7 @@ async function main() {
     });
     console.log(`Published updater manifest -> ${publicBase}/${prefix}/latest.json`);
   } else {
-    console.log('No signed .app.tar.gz + .sig updater artifacts found; skipped latest.json.');
+    console.log('No signed updater artifacts found; skipped latest.json.');
   }
 }
 

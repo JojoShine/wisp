@@ -738,9 +738,9 @@ a {
 /* Download Cards */
 .download-cards {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
-  max-width: 720px;
+  max-width: 960px;
   margin: 0 auto 24px;
 }
 
@@ -798,7 +798,7 @@ a {
 }
 
 .install-note {
-  max-width: 720px;
+  max-width: 960px;
   margin: 0 auto 14px;
   padding: 20px 24px;
   border-radius: 12px;
@@ -907,7 +907,8 @@ a {
 
 /* Responsive */
 @media (max-width: 860px) {
-  .bento-grid {
+  .bento-grid,
+  .download-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .win-body {

@@ -4,7 +4,15 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ask, open, save } from '@tauri-apps/plugin-dialog';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check, type Update } from '@tauri-apps/plugin-updater';
-import type { ExportFormat, FileSearchResult, FileTreeNode, LineEnding, Locale } from '../types';
+import type {
+  ExportFormat,
+  FileTreeNode,
+  FolderReplaceResponse,
+  FolderSearchResponse,
+  LineEnding,
+  Locale,
+  ProjectFileEntry,
+} from '../types';
 
 export interface FileReadResult {
   path: string;
@@ -79,16 +87,54 @@ export async function searchInDirectory(
   query: string,
   caseSensitive: boolean,
   wholeWord: boolean,
-  useRegex: boolean
-): Promise<FileSearchResult[]> {
-  if (!isTauriRuntime()) return [];
-  return invoke<FileSearchResult[]>('search_in_directory', {
+  useRegex: boolean,
+  includeGlob?: string,
+  excludeGlob?: string
+): Promise<FolderSearchResponse> {
+  if (!isTauriRuntime()) {
+    return { results: [], totalMatches: 0, truncated: false };
+  }
+  return invoke<FolderSearchResponse>('search_in_directory', {
     root,
     query,
     caseSensitive,
     wholeWord,
     useRegex,
+    includeGlob: includeGlob?.trim() || null,
+    excludeGlob: excludeGlob?.trim() || null,
   });
+}
+
+export async function replaceInDirectory(
+  root: string,
+  query: string,
+  replacement: string,
+  caseSensitive: boolean,
+  wholeWord: boolean,
+  useRegex: boolean,
+  includeGlob?: string,
+  excludeGlob?: string,
+  targetPaths?: string[]
+): Promise<FolderReplaceResponse> {
+  if (!isTauriRuntime()) {
+    return { filesModified: 0, replacements: 0, modifiedPaths: [] };
+  }
+  return invoke<FolderReplaceResponse>('replace_in_directory', {
+    root,
+    query,
+    replacement,
+    caseSensitive,
+    wholeWord,
+    useRegex,
+    includeGlob: includeGlob?.trim() || null,
+    excludeGlob: excludeGlob?.trim() || null,
+    targetPaths: targetPaths && targetPaths.length > 0 ? targetPaths : null,
+  });
+}
+
+export async function listProjectFiles(root: string): Promise<ProjectFileEntry[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<ProjectFileEntry[]>('list_project_files', { root });
 }
 
 export async function watchFile(path: string): Promise<void> {

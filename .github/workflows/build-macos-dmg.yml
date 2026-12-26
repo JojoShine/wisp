@@ -1,4 +1,4 @@
-name: Build macOS DMG
+name: Build & Release (macOS & Windows)
 
 on:
   push:
@@ -7,21 +7,24 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: "macOS target architecture"
+        description: "Target platform / architecture"
         required: true
-        default: "both"
+        default: "all"
         type: choice
         options:
-          - both
+          - all
+          - macos
+          - windows
           - aarch64-apple-darwin
           - x86_64-apple-darwin
+          - x86_64-pc-windows-msvc
 
 permissions:
   contents: write
 
 jobs:
   build-macos:
-    name: Build DMG (${{ matrix.arch_label }})
+    name: Build macOS (${{ matrix.arch_label }})
     runs-on: macos-latest
     strategy:
       fail-fast: false
@@ -37,8 +40,8 @@ jobs:
         id: filter
         shell: bash
         run: |
-          SELECTED="${{ github.event.inputs.target || 'both' }}"
-          if [ "$SELECTED" = "both" ] || [ "$SELECTED" = "${{ matrix.target }}" ]; then
+          SELECTED="${{ github.event.inputs.target || 'all' }}"
+          if [ "$SELECTED" = "all" ] || [ "$SELECTED" = "macos" ] || [ "$SELECTED" = "${{ matrix.target }}" ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -104,26 +107,130 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz.sig
           if-no-files-found: ignore
 
-      - name: Attach DMG to GitHub Release (on v* tag push)
+      - name: Attach macOS DMG to GitHub Release (on v* tag push)
         if: steps.filter.outputs.run == 'true' && startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           draft: false
           generate_release_notes: true
           body: |
-            ## Wisp macOS 安装说明（未签名版本）
+            ## Wisp 安装说明（未签名版本）
 
+            ### macOS（Apple Silicon / Intel）
             由于本版本暂未经过 Apple Developer 签名与公证，首次拖拽至「应用程序」打开时如遇 macOS 安全拦截（提示“已损坏”或“无法验证开发者”），请在终端执行一次以下命令即可正常启动：
 
             ```bash
             xattr -cr /Applications/Wisp.app
             ```
+
+            ### Windows（x64）
+            下载 `Wisp_*_x64-setup.exe` 双击安装即可；首次运行如弹出 Windows Defender SmartScreen 提示，点击「更多信息」→「仍要运行」。
           files: |
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
 
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Check target filter
+        id: filter
+        shell: bash
+        run: |
+          SELECTED="${{ github.event.inputs.target || 'all' }}"
+          if [ "$SELECTED" = "all" ] || [ "$SELECTED" = "windows" ] || [ "$SELECTED" = "x86_64-pc-windows-msvc" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust toolchain
+        if: steps.filter.outputs.run == 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust build artifacts
+        if: steps.filter.outputs.run == 'true'
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "./src-tauri -> target"
+
+      - name: Install frontend dependencies
+        if: steps.filter.outputs.run == 'true'
+        shell: bash
+        run: npm ci || npm install
+
+      - name: Typecheck and build Windows NSIS installer & updater bundle
+        if: steps.filter.outputs.run == 'true'
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          npm run typecheck
+          npx tauri build --target x86_64-pc-windows-msvc --bundles nsis
+
+      - name: List generated Windows bundle artifacts
+        if: steps.filter.outputs.run == 'true'
+        shell: bash
+        run: |
+          ls -lh src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/
+
+      - name: Upload Windows NSIS installer artifact
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wisp-x86_64-pc-windows-msvc-nsis
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+
+      - name: Upload Windows Updater artifact (when signing key is set)
+        if: steps.filter.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Wisp-x86_64-pc-windows-msvc-updater
+          path: |
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe.sig
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.nsis.zip
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.nsis.zip.sig
+          if-no-files-found: ignore
+
+      - name: Attach Windows installer to GitHub Release (on v* tag push)
+        if: steps.filter.outputs.run == 'true' && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          generate_release_notes: true
+          body: |
+            ## Wisp 安装说明（未签名版本）
+
+            ### macOS（Apple Silicon / Intel）
+            由于本版本暂未经过 Apple Developer 签名与公证，首次拖拽至「应用程序」打开时如遇 macOS 安全拦截（提示“已损坏”或“无法验证开发者”），请在终端执行一次以下命令即可正常启动：
+
+            ```bash
+            xattr -cr /Applications/Wisp.app
+            ```
+
+            ### Windows（x64）
+            下载 `Wisp_*_x64-setup.exe` 双击安装即可；首次运行如弹出 Windows Defender SmartScreen 提示，点击「更多信息」→「仍要运行」。
+          files: |
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+
   publish-oss:
     name: Publish to Aliyun OSS
-    needs: build-macos
+    needs: [build-macos, build-windows]
     runs-on: ubuntu-latest
     steps:
       - name: Check OSS secrets configured
@@ -154,7 +261,7 @@ jobs:
         with:
           path: oss-artifacts
 
-      - name: Upload DMG, updater bundles & latest.json to Aliyun OSS
+      - name: Upload installers, updater bundles & latest.json to Aliyun OSS
         if: steps.oss_check.outputs.enabled == 'true'
         env:
           ALIYUN_OSS_ACCESS_KEY_ID: ${{ secrets.ALIYUN_OSS_ACCESS_KEY_ID }}

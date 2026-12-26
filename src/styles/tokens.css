@@ -47,9 +47,9 @@
   --shadow-modal: 0 18px 48px rgba(43, 42, 40, 0.16), 0 2px 6px rgba(43, 42, 40, 0.08);
 
   /* Fonts */
-  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
-  --font-prose: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
-  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Helvetica Neue", sans-serif;
+  --font-prose: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, ui-monospace, Menlo, monospace;
 
   color-scheme: light;
 }
@@ -220,6 +220,18 @@ body,
 
 .cm-searchMatch.cm-searchMatch-selected {
   background-color: var(--match-active-bg);
+}
+
+.wisp-preview-match {
+  background-color: var(--match-bg);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.wisp-preview-match.wisp-preview-match-active {
+  background-color: var(--match-active-bg);
+  outline: 1px solid var(--dirty-dot);
 }
 
 .cm-cursor,
@@ -545,7 +557,8 @@ body,
   html,
   body,
   #root {
-    width: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
     height: auto !important;
     overflow: visible !important;
     background: #ffffff !important;
@@ -560,6 +573,9 @@ body,
 
   body .wisp-print-surface {
     display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: clip !important;
     --bg-canvas: #ffffff;
     --bg-code: #f4f2ec;
     --border-hairline: #e5e1d8;
@@ -581,22 +597,95 @@ body,
     color: #2b2a28 !important;
   }
 
+  .wisp-print-surface .wisp-prose,
+  .wisp-print-surface .wisp-code-block {
+    width: 100%;
+    max-width: 100%;
+  }
+
   .wisp-print-surface .wisp-code-copy {
     display: none !important;
   }
 
-  .wisp-print-surface pre,
-  .wisp-print-surface blockquote,
-  .wisp-print-surface table,
-  .wisp-print-surface img,
-  .wisp-print-surface .wisp-math-block {
+  /* Wrap long lines inside fenced code blocks instead of clipping horizontally */
+  .wisp-print-surface pre {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    overflow-x: visible !important;
+    max-width: 100% !important;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .wisp-print-surface pre code {
+    white-space: inherit !important;
+    overflow-wrap: inherit !important;
+    word-break: inherit !important;
+  }
+
+  .wisp-print-surface code {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  /* Constrain tables, math, and media so WKWebView never enters shrink-to-fit
+     pagination that drops content at page boundaries or the end of the document */
+  .wisp-print-surface table {
+    width: 100% !important;
+    max-width: 100% !important;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .wisp-print-surface thead {
+    display: table-header-group;
+  }
+
+  .wisp-print-surface tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
+  .wisp-print-surface th,
+  .wisp-print-surface td {
+    overflow-wrap: break-word;
+  }
+
+  .wisp-print-surface blockquote {
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .wisp-print-surface img,
+  .wisp-print-surface svg {
+    max-width: 100% !important;
+    max-height: 235mm !important;
+    width: auto !important;
+    height: auto !important;
+    object-fit: contain;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .wisp-print-surface .wisp-math-block {
+    max-width: 100% !important;
+    overflow-x: clip !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .wisp-print-surface .katex {
+    max-width: 100%;
+    white-space: normal;
+  }
+
   .wisp-print-surface h1,
   .wisp-print-surface h2,
-  .wisp-print-surface h3 {
+  .wisp-print-surface h3,
+  .wisp-print-surface h4 {
+    break-inside: avoid;
+    page-break-inside: avoid;
     break-after: avoid;
     page-break-after: avoid;
   }

@@ -3,6 +3,7 @@ import type { EditorView } from '@codemirror/view';
 import { CodeEditor, type CodeEditorHandle } from './components/CodeEditor';
 import { FindReplaceBar } from './components/FindReplaceBar';
 import { MarkdownPreview, type MarkdownPreviewHandle } from './components/MarkdownPreview';
+import { QuickOpenModal } from './components/QuickOpenModal';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
@@ -53,7 +54,17 @@ export const App: React.FC = () => {
   const previewRef = useRef<MarkdownPreviewHandle>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [editorView, setEditorView] = useState<EditorView | null>(null);
+  const [editorVersion, setEditorVersion] = useState(0);
   const [exporting, setExporting] = useState(false);
+
+  const handleUseSelectionForFind = useCallback(() => {
+    const store = useWispStore.getState();
+    const tr = getTranslations(store.settings.locale);
+    const chosen = editorRef.current?.useSelectionForFind();
+    if (chosen) {
+      showToast(tr.useSelectionForFindToast(chosen));
+    }
+  }, [showToast]);
 
   const handleExportMarkdown = useCallback(
     async (format: ExportFormat) => {
@@ -119,7 +130,11 @@ export const App: React.FC = () => {
     if (jumpToLineRequest.nonce === lastJumpNonceRef.current) return;
     if (jumpToLineRequest.tabId !== activeTabId) return;
     lastJumpNonceRef.current = jumpToLineRequest.nonce;
-    editorRef.current?.jumpToLine(jumpToLineRequest.line);
+    editorRef.current?.jumpToLine(
+      jumpToLineRequest.line,
+      jumpToLineRequest.col,
+      jumpToLineRequest.matchLen
+    );
     previewRef.current?.scrollToLine(jumpToLineRequest.line);
   }, [jumpToLineRequest, activeTabId]);
 
@@ -161,6 +176,9 @@ export const App: React.FC = () => {
         case 'open-folder':
           void store.openFolderPrompt();
           break;
+        case 'go-to-file':
+          store.setQuickOpenOpen(true);
+          break;
         case 'close-folder':
           store.closeFolder();
           break;
@@ -178,6 +196,9 @@ export const App: React.FC = () => {
           break;
         case 'find-replace':
           store.openFindBar(true);
+          break;
+        case 'use-selection-for-find':
+          handleUseSelectionForFind();
           break;
         case 'find-in-folder':
           store.openFolderSearch();
@@ -346,6 +367,29 @@ export const App: React.FC = () => {
       } else if (key === 'f' && e.shiftKey && !e.altKey) {
         e.preventDefault();
         store.openFolderSearch();
+      } else if (key === 'f' && e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        store.openFindBar(true);
+      } else if (key === 'f' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        store.openFindBar(false);
+      } else if (key === 't' && !e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        store.setQuickOpenOpen(!store.quickOpenOpen);
+      } else if (key === 'g' && !e.altKey) {
+        e.preventDefault();
+        const currentTab = store.tabs.find((item) => item.id === store.activeTabId);
+        const isPreviewOnly = !!currentTab?.isMarkdown && currentTab.viewMode === 'preview';
+        if (isPreviewOnly) {
+          previewRef.current?.stepSearchMatch(e.shiftKey ? -1 : 1);
+        } else if (e.shiftKey) {
+          editorRef.current?.findPrevWithStoredQuery();
+        } else {
+          editorRef.current?.findNextWithStoredQuery();
+        }
+      } else if (key === 'e' && e.shiftKey && !e.altKey) {
+        e.preventDefault();
+        handleUseSelectionForFind();
       } else if (key === '1' && !e.shiftKey && !e.altKey) {
         e.preventDefault();
         store.setTabViewMode('edit');
@@ -466,19 +510,22 @@ export const App: React.FC = () => {
 
           {/* Editor / Split / Preview Canvas */}
           <div ref={workspaceRef} className="relative flex flex-1 min-h-0 overflow-hidden">
+            <FindReplaceBar
+              editorView={editorView}
+              editorVersion={editorVersion}
+              previewMode={!showEditor}
+              previewRef={previewRef}
+              open={findBarOpen}
+              showReplace={findBarShowReplace}
+              onToggleReplace={(show) => openFindBar(show)}
+              onClose={closeFindBar}
+            />
+
             {showEditor && (
               <div
                 className="relative h-full min-w-0 overflow-hidden"
                 style={{ width: isSplit ? `${splitRatio * 100}%` : '100%' }}
               >
-                <FindReplaceBar
-                  editorView={editorView}
-                  open={findBarOpen}
-                  showReplace={findBarShowReplace}
-                  onToggleReplace={(show) => openFindBar(show)}
-                  onClose={closeFindBar}
-                />
-
                 <CodeEditor
                   ref={editorRef}
                   tab={activeTab}
@@ -491,6 +538,7 @@ export const App: React.FC = () => {
                     isSplit ? (line) => previewRef.current?.scrollToLine(line) : undefined
                   }
                   onOpenFind={openFindBar}
+                  onEditorActivity={() => setEditorVersion((v) => v + 1)}
                   onImageSaved={() => void useWispStore.getState().refreshFolderTree()}
                   onViewReady={setEditorView}
                 />
@@ -534,6 +582,7 @@ export const App: React.FC = () => {
 
       <StatusBar />
       <SettingsModal />
+      <QuickOpenModal />
 
       {toastMessage && (
         <div

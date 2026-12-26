@@ -14,6 +14,7 @@ import {
 import { getTranslations } from '../i18n';
 import { useWispStore } from '../store/useWispStore';
 import type { ExportFormat, MarkdownViewMode } from '../types';
+import { isMacOS } from '../utils/fileTypes';
 
 interface TitleBarProps {
   onExportMarkdown: (format: ExportFormat) => void;
@@ -55,10 +56,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onExportMarkdown, exporting 
     };
   }, [exportMenuOpen]);
 
+  const mac = isMacOS();
+  const modKey = mac ? '⌘' : 'Ctrl+';
+
   const viewModes: { mode: MarkdownViewMode; label: string; shortcut: string; Icon: typeof PenLine }[] = [
-    { mode: 'edit', label: t.viewEdit, shortcut: '⌘1', Icon: PenLine },
-    { mode: 'split', label: t.viewSplit, shortcut: '⌘2', Icon: Columns2 },
-    { mode: 'preview', label: t.viewPreview, shortcut: '⌘3', Icon: Eye },
+    { mode: 'edit', label: t.viewEdit, shortcut: `${modKey}1`, Icon: PenLine },
+    { mode: 'split', label: t.viewSplit, shortcut: `${modKey}2`, Icon: Columns2 },
+    { mode: 'preview', label: t.viewPreview, shortcut: `${modKey}3`, Icon: Eye },
   ];
 
   return (
@@ -71,10 +75,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({ onExportMarkdown, exporting 
       }}
       data-tauri-drag-region
     >
-      {/* macOS Traffic Lights Safe Area (76px) + Sidebar Toggle */}
+      {/* macOS Traffic Lights Safe Area (76px) on macOS; compact padding on Windows/Linux */}
       <div
         className="flex items-center h-full shrink-0"
-        style={{ paddingLeft: 76, paddingRight: 8 }}
+        style={{ paddingLeft: mac ? 76 : 10, paddingRight: 8 }}
         data-tauri-drag-region
       >
         <button
